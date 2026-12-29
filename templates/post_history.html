@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>History of {{.Post.Title}} · Forum</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+<body class="page-history">{{template "site-header" .}}
+<main><section class="content">
+<p class="eyebrow">EDIT HISTORY</p><h1>{{.Post.Title}}</h1>
+<p class="muted"><a href="/post?id={{.Post.ID}}">← Back to the post</a>{{with .Revisions}} · {{len .}} earlier {{if eq (len .) 1}}version{{else}}versions{{end}}, newest first.{{end}} The current text is on the post itself.</p>
+{{range .Revisions}}<article class="revision"><p class="revision-meta">Replaced {{when .CreatedAt}}</p><h2>{{.Title}}</h2><div class="revision-text">{{plain .Content}}</div></article>{{else}}<p class="no-posts">This post has not been edited.</p>{{end}}
+</section></main>{{template "site-footer" .}}</body></html>

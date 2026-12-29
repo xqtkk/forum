@@ -3,6 +3,7 @@ package handlers
 import (
 	"fmt"
 	"forum/database"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
@@ -306,5 +307,90 @@ func TestBatchOneExtras(t *testing.T) {
 	// 404 page offers search
 	if w := getPage(HomeHandler, "/no-such-page", nil); w.Code != 404 || !strings.Contains(w.Body.String(), "Search discussions") {
 		t.Fatalf("404: %d", w.Code)
+	}
+}
+
+func TestPinsPollsHistoryFollowsReputation(t *testing.T) {
+	testDB(t)
+	author := addUser(t, "auth@example.test", "author_x", "user")
+	reader := addUser(t, "reader@example.test", "reader_x", "user")
+	addUser(t, "mod3@example.test", "mod_three", "moderator")
+	db, _ := database.OpenDB()
+	defer db.Close()
+	authorCookie := loginCookie(t, "auth@example.test")
+	readerCookie := loginCookie(t, "reader@example.test")
+	modCookie := loginCookie(t, "mod3@example.test")
+	// Follow the author and a category before they post.
+	submit(FollowHandler, fmt.Sprintf("/follow?kind=user&id=%d", author), url.Values{"next": {"/"}}, readerCookie)
+	if w := submit(FollowHandler, fmt.Sprintf("/follow?kind=user&id=%d", author), url.Values{"next": {"https://evil.example/"}}, authorCookie); w.Header().Get("Location") == "https://evil.example/" {
+		t.Fatal("open redirect")
+	}
+	// A post with a poll; a one-answer poll is refused.
+	send := func(h func(http.ResponseWriter, *http.Request), path string, values map[string]string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h(w, multipartRequest(t, path, values, nil, authorCookie))
+		return w
+	}
+	if w := send(CreatePostHandler, "/create-post", map[string]string{"title": "Bad poll", "content": "x", "category_ids": "1", "poll": "Only"}); w.Code != 422 {
+		t.Fatalf("one-answer poll: %d", w.Code)
+	}
+	if w := send(CreatePostHandler, "/create-post", map[string]string{"title": "Tea or coffee", "content": "Vote!", "category_ids": "1", "poll": "Tea\nCoffee\ntea\n\n"}); w.Code != 302 {
+		t.Fatalf("create: %d %s", w.Code, w.Body.String())
+	}
+	var told int
+	db.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=? AND notification_type='New post by someone you follow'", reader).Scan(&told)
+	if told != 1 {
+		t.Fatalf("follower told %d times", told)
+	}
+	poll, _ := database.GetPoll(db, 1, reader)
+	if poll == nil || len(poll.Options) != 2 {
+		t.Fatalf("poll: %+v", poll)
+	}
+	submit(PostHandler, fmt.Sprintf("/post?id=1&action=vote"), url.Values{"option": {fmt.Sprint(poll.Options[1].ID)}}, readerCookie)
+	submit(PostHandler, fmt.Sprintf("/post?id=1&action=vote"), url.Values{"option": {fmt.Sprint(poll.Options[0].ID)}}, readerCookie)
+	poll, _ = database.GetPoll(db, 1, reader)
+	if poll.Total != 1 || !poll.Options[0].Mine || poll.Options[0].Percent != 100 {
+		t.Fatalf("vote change: %+v", poll)
+	}
+	if page := getPage(PostHandler, "/post?id=1", readerCookie).Body.String(); !strings.Contains(page, "class=\"poll\"") || !strings.Contains(page, "Coffee") {
+		t.Fatal("poll not shown on the post page")
+	}
+	// Following the post brings comment notices.
+	submit(PostHandler, "/post?id=1&action=follow", url.Values{}, readerCookie)
+	submit(PostHandler, "/post?id=1&action=comment", url.Values{"content": {"hi from mod"}}, modCookie)
+	db.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=? AND notification_type='New comment on a post you follow'", reader).Scan(&told)
+	if told != 1 {
+		t.Fatalf("post follower told %d times", told)
+	}
+	// Pin and lock are for staff.
+	if w := submit(PostHandler, "/post?id=1&action=pin", url.Values{}, readerCookie); w.Code != 403 {
+		t.Fatalf("reader pinned: %d", w.Code)
+	}
+	submit(PostHandler, "/post?id=1&action=pin", url.Values{}, modCookie)
+	submit(PostHandler, "/post?id=1&action=lock", url.Values{}, modCookie)
+	database.CreatePost(db, "Newer", "text", author, []int{1}, "2099-01-01 00:00:00", "")
+	feed, _ := database.GetFeed(db, database.FeedQuery{})
+	if feed[0].ID != 1 || !feed[0].Pinned || !feed[0].HasPoll {
+		t.Fatalf("pinned post not first: %+v", feed[0])
+	}
+	if w := submit(PostHandler, "/post?id=1&action=comment", url.Values{"content": {"late"}}, readerCookie); w.Code != 403 {
+		t.Fatalf("comment on a closed post: %d", w.Code)
+	}
+	if page := getPage(PostHandler, "/post?id=1", readerCookie).Body.String(); !strings.Contains(page, "closed this discussion") {
+		t.Fatal("closed note missing")
+	}
+	// Edit history.
+	send(EditPostHandler, "/edit-post?id=1", map[string]string{"title": "Tea or coffee?", "content": "Vote now!", "category_ids": "1"})
+	revs, _ := database.Revisions(db, 1)
+	if len(revs) != 1 || revs[0].Title != "Tea or coffee" || revs[0].Content != "Vote!" {
+		t.Fatalf("revisions: %+v", revs)
+	}
+	if page := getPage(PostHistoryHandler, "/post-history?id=1", nil).Body.String(); !strings.Contains(page, "Vote!") {
+		t.Fatal("history page")
+	}
+	// Reputation counts likes minus dislikes on posts and comments.
+	db.Exec("UPDATE posts SET liked=3, disliked=1 WHERE id=1")
+	if r := database.Reputation(db, author); r != 2 {
+		t.Fatalf("reputation %d", r)
 	}
 }

@@ -133,7 +133,14 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		// Вставляем пост в базу данных
+		// Keep the previous version when the text changes.
+		var oldTitle, oldContent string
+		if err = db.QueryRow("SELECT title,content FROM posts WHERE id=?", postID).Scan(&oldTitle, &oldContent); err == nil && (oldTitle != title || oldContent != content) {
+			if err = database.SaveRevision(db, postID); err != nil {
+				ErrorHandler(w, "Unable to keep the previous version", http.StatusInternalServerError)
+				return
+			}
+		}
 		createdAt := time.Now().UTC().Format("2006-01-02 15:04:05")
 		err = database.EditPost(db, title, content, categoryIDs, createdAt, postID, savePath)
 		if err != nil {
@@ -141,8 +148,7 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Перенаправляем на главную страницу или список постов
-		http.Redirect(w, r, "/", http.StatusFound)
+		http.Redirect(w, r, "/post?id="+strconv.Itoa(postID), http.StatusFound)
 		return
 	}
 	w.Header().Set("Allow", "GET, POST")

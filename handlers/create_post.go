@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"forum/database"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -81,6 +82,11 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
+		pollOptions, err := database.ParsePollOptions(r.FormValue("poll"))
+		if err != nil {
+			ErrorHandler(w, err.Error(), 422)
+			return
+		}
 		savePath, err := savePostImage(r)
 		if err != nil {
 			ErrorHandler(w, err.Error(), 422)
@@ -98,6 +104,15 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			ErrorHandler(w, "Error saving post to database", http.StatusInternalServerError)
 			return
+		}
+		if err = database.SetPollOptions(db, postID, pollOptions); err != nil {
+			ErrorHandler(w, "Unable to save the poll", http.StatusInternalServerError)
+			return
+		}
+		if status == database.StatusPublished {
+			if err = database.NotifyNewPost(db, postID); err != nil {
+				log.Printf("follow notifications: %v", err)
+			}
 		}
 
 		// A queued post opens on its own page with the "awaiting approval" note.

@@ -142,6 +142,11 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Profile"], data["Own"], data["Posts"], data["Comments"], data["Tab"] = profile, own, posts, comments, tab
+	data["Reputation"] = database.Reputation(db, target)
+	if loggedIn && !own {
+		data["FollowingUser"] = database.Following(db, v.ID, "user", target)
+	}
+	data["RequestURI"] = r.URL.RequestURI()
 	total := profile.PostCount
 	if tab == "comments" {
 		total = profile.CommentCount

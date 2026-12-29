@@ -158,6 +158,9 @@ func ApprovePost(db *sql.DB, postID int) error {
 	if err = notifyPostMentions(tx, content, postID, author, nil); err != nil {
 		return err
 	}
+	if err = NotifyNewPost(tx, postID); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

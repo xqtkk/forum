@@ -16,15 +16,17 @@ type Comment struct {
 	Author       string
 	AuthorAvatar string
 	AuthorRole   string
-	Content      string
-	CreatedAt    string
-	LikeCount    int
-	DislikeCount int
-	Reaction     string
-	ParentID     int
-	ReplyToID    int
-	Edited       bool
-	Replies      []Comment
+	// AuthorReputation is the author's likes minus dislikes overall.
+	AuthorReputation int
+	Content          string
+	CreatedAt        string
+	LikeCount        int
+	DislikeCount     int
+	Reaction         string
+	ParentID         int
+	ReplyToID        int
+	Edited           bool
+	Replies          []Comment
 	// Quote of the reply this one answers (set only for a reply to a reply).
 	QuoteID     int
 	QuoteAuthor string
@@ -53,9 +55,30 @@ type Post struct {
 	Edited       bool
 	Status       string // "published" or "pending" (awaiting moderator approval)
 	Bookmarked   bool
-	// ContentHTML is Content with @mentions linked; filled in by the handler.
+	Pinned       bool
+	Locked       bool
+	Subscribed   bool
+	// Reputation is the author's likes minus dislikes over all their posts
+	// and comments.
+	AuthorReputation int
+	ThumbPath        string // small copy of the first image, for the feed
+	Images           []PostImage
+	Poll             *Poll
+	Revisions        int
+	HasPoll          bool
+	// ContentHTML is Content with formatting and @mentions; set by the handler.
 	ContentHTML template.HTML
 }
+
+// PostImage is one picture attached to a post.
+type PostImage struct {
+	ID        int
+	Path      string
+	ThumbPath string
+}
+
+// ReputationSQL computes a user's reputation from the users row aliased u.
+const ReputationSQL = `(COALESCE((SELECT SUM(liked-disliked) FROM posts WHERE author_id=u.id AND status='published'),0)+COALESCE((SELECT SUM(liked-disliked) FROM comments WHERE user_id=u.id),0))`
 
 // Pending reports whether the post still waits for a moderator.
 func (p Post) Pending() bool { return p.Status == StatusPending }
@@ -98,16 +121,20 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			p.updated_at IS NOT NULL,
 			CAST(p.created_at AS TEXT),
 			COALESCE(u.role, ''),
-			EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?)
+			EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?),
+			p.pinned, p.locked,
+			EXISTS(SELECT 1 FROM subscriptions s WHERE s.kind='post' AND s.target_id=p.id AND s.user_id=?),
+			` + ReputationSQL + `,
+			(SELECT COUNT(*) FROM post_revisions r WHERE r.post_id=p.id)
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id 
 		WHERE p.id = ?`
 
 	// Выполняем запрос
-	row := db.QueryRow(query, userID, userID, postID)
+	row := db.QueryRow(query, userID, userID, userID, postID)
 
 	// Проверяем ошибку при сканировании
-	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited, &post.CreatedAt, &post.AuthorRole, &post.Bookmarked)
+	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited, &post.CreatedAt, &post.AuthorRole, &post.Bookmarked, &post.Pinned, &post.Locked, &post.Subscribed, &post.AuthorReputation, &post.Revisions)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return post, fmt.Errorf("post with ID %d not found", postID)
@@ -147,7 +174,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 		 COALESCE(c.parent_id, 0),
 		 COALESCE(c.reply_to_id, 0),
 		 c.updated_at IS NOT NULL,
-		 COALESCE(u.role, '')
+		 COALESCE(u.role, ''),
+		 ` + ReputationSQL + `
 		FROM comments c
 		LEFT JOIN users u ON c.user_id = u.id
 		WHERE c.post_id = ?
@@ -164,7 +192,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	var all []Comment
 	for rows.Next() {
 		var comment Comment
-		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited, &comment.AuthorRole)
+		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited, &comment.AuthorRole, &comment.AuthorReputation)
 		if err != nil {
 			log.Printf("skipping comment due to error: %v", err) // Логируем ошибку, но не прерываем выполнение
 			continue

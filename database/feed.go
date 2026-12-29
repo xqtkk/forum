@@ -58,15 +58,18 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 		COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),''),
 		COALESCE(u.username,'Unknown'),p.liked,p.disliked,p.author_id,COALESCE(p.image_path,''),COALESCE(u.avatar_path,''),
 		(SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id),
-		p.updated_at IS NOT NULL, p.status, CAST(p.created_at AS TEXT), COALESCE(u.role,'')
+		p.updated_at IS NOT NULL, p.status, CAST(p.created_at AS TEXT), COALESCE(u.role,''),
+		p.pinned, p.locked, COALESCE((SELECT CASE WHEN thumb_path<>'' THEN thumb_path ELSE path END FROM post_images i WHERE i.post_id=p.id ORDER BY position LIMIT 1),''),
+		EXISTS(SELECT 1 FROM poll_options o WHERE o.post_id=p.id)
 		FROM posts p LEFT JOIN users u ON p.author_id=u.id` + where
+	// Pinned discussions stay on top in every order.
 	switch NormalizeSort(q.Sort) {
 	case SortTop:
-		query += " ORDER BY (p.liked-p.disliked) DESC, p.liked DESC, p.created_at DESC, p.id DESC"
+		query += " ORDER BY p.pinned DESC, (p.liked-p.disliked) DESC, p.liked DESC, p.created_at DESC, p.id DESC"
 	case SortDiscussed:
-		query += " ORDER BY (SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id) DESC, p.created_at DESC, p.id DESC"
+		query += " ORDER BY p.pinned DESC, (SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id) DESC, p.created_at DESC, p.id DESC"
 	default:
-		query += " ORDER BY p.created_at DESC, p.id DESC"
+		query += " ORDER BY p.pinned DESC, p.created_at DESC, p.id DESC"
 	}
 	if q.Limit > 0 {
 		query += " LIMIT ? OFFSET ?"
@@ -80,7 +83,7 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 	var posts []Post
 	for rows.Next() {
 		var p Post
-		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole); err != nil {
+		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole, &p.Pinned, &p.Locked, &p.ThumbPath, &p.HasPoll); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)

@@ -14,13 +14,23 @@
     <main>
         <section class="post-container">
             {{if .Post.Pending}}<div class="pending-banner" role="status"><span><strong>Awaiting moderator approval.</strong> Only you and the moderators can see this post until it is approved.</span>{{if .Moder}}<div class="pending-actions"><form method="post" action="/moderation?action=approve&id={{.Post.ID}}&from=post"><button type="submit" class="primary small">Approve</button></form><form method="post" action="/moderation?action=reject&id={{.Post.ID}}" data-confirm="Reject and delete this post? The author will be notified."><button type="submit" class="delete-button small">Reject</button></form></div>{{end}}</div>{{end}}
+            {{if or .Post.Pinned .Post.Locked}}<p class="post-flags">{{if .Post.Pinned}}<span class="flag-badge"><span class="icon icon-pin" aria-hidden="true"></span>Pinned</span>{{end}}{{if .Post.Locked}}<span class="flag-badge flag-locked"><span class="icon icon-lock" aria-hidden="true"></span>Closed to new comments</span>{{end}}</p>{{end}}
             <h1 class="post-title">{{.Post.Title}}</h1>
             <p class="post-content">{{.Post.ContentHTML}}</p>
+            {{with .Post.Poll}}<section class="poll" aria-label="Poll">
+              <p class="poll-title"><span class="icon icon-poll" aria-hidden="true"></span>Poll · {{.Total}} {{if eq .Total 1}}vote{{else}}votes{{end}}</p>
+              {{if and $.LoggedIn (not $.Banned) (not $.Post.Locked) (not $.Post.Pending)}}<form method="post" action="/post?action=vote&id={{$.Post.ID}}" class="poll-form">{{end}}
+              {{range .Options}}<div class="poll-option{{if .Mine}} poll-mine{{end}}">
+                {{if and $.LoggedIn (not $.Banned) (not $.Post.Locked) (not $.Post.Pending)}}<button type="submit" name="option" value="{{.ID}}" class="poll-choice" aria-pressed="{{.Mine}}">{{.Label}}</button>{{else}}<span class="poll-choice">{{.Label}}</span>{{end}}
+                <span class="poll-bar" aria-hidden="true"><span style="width:{{.Percent}}%"></span></span><span class="poll-count">{{.Percent}}% · {{.Votes}}</span>
+              </div>{{end}}
+              {{if and $.LoggedIn (not $.Banned) (not $.Post.Locked) (not $.Post.Pending)}}</form><p class="field-hint">{{if .Voted}}You voted. Choose another answer to change your vote.{{else}}Choose an answer to vote.{{end}}</p>{{else if not $.LoggedIn}}<p class="field-hint"><a href="/login">Sign in</a> to vote.</p>{{end}}
+            </section>{{end}}
             {{if .Post.ImagePath}}
             <img src="/{{.Post.ImagePath}}" alt="Post Image" class="post-image">
             {{end}}      
             <p class="post-meta">Category: <span class="post-category">{{.Post.Category}}</span></p>
-            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{template "rolebadge" .Post.AuthorRole}}<span class="meta-sep">·</span>{{when .Post.CreatedAt}}{{if .Post.Edited}}<span class="edited-mark" title="This post was edited">edited</span>{{end}}</p>
+            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{template "rolebadge" .Post.AuthorRole}}{{template "reputation" .Post.AuthorReputation}}<span class="meta-sep">·</span>{{when .Post.CreatedAt}}{{if .Post.Edited}}{{if .Post.Revisions}}<a class="edited-mark" href="/post-history?id={{.Post.ID}}" title="See earlier versions"><span class="icon icon-history" aria-hidden="true"></span>edited · history</a>{{else}}<span class="edited-mark" title="This post was edited">edited</span>{{end}}{{end}}</p>
             {{if .LoggedIn}}
             <div class="post-actions">
                 <div class="actions-left" data-reactions>
@@ -30,6 +40,9 @@
                     </form>
                     <form method="post" action="/post?action=dislike&id={{.Post.ID}}">
                         <button type="submit" class="dislike-button" aria-pressed="{{eq .Post.Reaction "dislike"}}" aria-label="Dislike" title="Dislike"><span class="icon icon-dislike" aria-hidden="true"></span><span data-reaction-count>{{.Post.DislikeCount}}</span></button>
+                    </form>
+                    <form method="post" action="/post?action=follow&id={{.Post.ID}}">
+                        <button type="submit" class="follow-button" aria-pressed="{{.Post.Subscribed}}" title="{{if .Post.Subscribed}}You get notified about new comments — click to stop{{else}}Get notified about new comments{{end}}"><span class="icon icon-follow" aria-hidden="true"></span>{{if .Post.Subscribed}}Following{{else}}Follow{{end}}</button>
                     </form>
                     <form method="post" action="/post?action=bookmark&id={{.Post.ID}}">
                         <button type="submit" class="bookmark-button icon-button" aria-pressed="{{.Post.Bookmarked}}" aria-label="{{if .Post.Bookmarked}}Remove bookmark{{else}}Bookmark this post{{end}}" title="{{if .Post.Bookmarked}}Saved — click to remove{{else}}Save for later{{end}}"><span class="icon icon-bookmark" aria-hidden="true"></span></button>
@@ -42,6 +55,10 @@
                     <form method="post" action="/post?action=delete&id={{.Post.ID}}">
                         <button type="submit" class="delete-button icon-button" aria-label="Delete post" title="Delete"><span class="icon icon-trash" aria-hidden="true"></span></button>
                     </form>
+                    {{if and .Moder (not .Post.Pending)}}
+                    <form method="post" action="/post?action={{if .Post.Pinned}}unpin{{else}}pin{{end}}&id={{.Post.ID}}"><button type="submit" class="icon-button" aria-pressed="{{.Post.Pinned}}" aria-label="{{if .Post.Pinned}}Unpin{{else}}Pin to the top of the feed{{end}}" title="{{if .Post.Pinned}}Unpin{{else}}Pin to the top{{end}}"><span class="icon icon-pin" aria-hidden="true"></span></button></form>
+                    <form method="post" action="/post?action={{if .Post.Locked}}unlock{{else}}lock{{end}}&id={{.Post.ID}}"><button type="submit" class="icon-button" aria-pressed="{{.Post.Locked}}" aria-label="{{if .Post.Locked}}Reopen comments{{else}}Close to new comments{{end}}" title="{{if .Post.Locked}}Reopen comments{{else}}Close to new comments{{end}}"><span class="icon icon-lock" aria-hidden="true"></span></button></form>
+                    {{end}}
                     {{if and (eq .UserRole "moderator") (not .Post.Pending)}}
                     <details class="report-menu"><summary class="report-button">Report</summary>
                     <form method="post" action="/post?action=report&id={{.Post.ID}}" class="report-form">
@@ -79,6 +96,8 @@
             <!-- Add Comment Form -->
             {{if .Post.Pending}}
             <p class="muted">Comments open once the post is approved.</p>
+            {{else if and .Post.Locked (not .Moder)}}
+            <p class="locked-note"><span class="icon icon-lock" aria-hidden="true"></span>A moderator closed this discussion to new comments.</p>
             {{else if .LoggedIn}}
             <form method="post" action="/post?action=comment&id={{.Post.ID}}" class="comment-form">
                 <label for="comment-content" class="form-label">Your comment</label><textarea id="comment-content" name="content" maxlength="5000" placeholder="Add a comment..." required data-preview data-draft="comment-{{.Post.ID}}"></textarea>
@@ -92,9 +111,10 @@
 {{template "site-footer" .}}</body>
 </html>
 
+{{define "reputation"}}{{if .}}<span class="reputation{{if lt . 0}} reputation-negative{{end}}" title="Reputation: likes minus dislikes on all their posts and comments"><span class="icon icon-star" aria-hidden="true"></span>{{.}}</span>{{end}}{{end}}
 {{define "comment"}}{{$c := .C}}{{$root := .Root}}
 <li class="comment-item{{if .IsReply}} comment-reply{{end}}" id="comment-{{$c.ID}}">
-    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{template "rolebadge" $c.AuthorRole}}{{if eq $c.UserID $root.Post.AuthorID}}<span class="badge badge-author" title="Wrote this post">Author</span>{{end}}<span class="meta-sep">·</span>{{when $c.CreatedAt}}{{if $c.Edited}}<span class="edited-mark" title="This comment was edited">edited</span>{{end}}</p>
+    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{template "rolebadge" $c.AuthorRole}}{{template "reputation" $c.AuthorReputation}}{{if eq $c.UserID $root.Post.AuthorID}}<span class="badge badge-author" title="Wrote this post">Author</span>{{end}}<span class="meta-sep">·</span>{{when $c.CreatedAt}}{{if $c.Edited}}<span class="edited-mark" title="This comment was edited">edited</span>{{end}}</p>
     {{if $c.QuoteID}}<a class="reply-quote" href="#comment-{{$c.QuoteID}}"><span class="icon icon-reply" aria-hidden="true"></span><span class="reply-quote-author">{{$c.QuoteAuthor}}</span><span class="reply-quote-text">{{$c.QuoteText}}</span></a>{{end}}
     <p class="comment-content">{{ $c.ContentHTML }}</p>
     {{if $root.LoggedIn}}
@@ -105,12 +125,12 @@
         <form method="post" action="/comment?id={{$c.ID}}&action=dislike">
             <button type="submit" class="dislike-button" aria-pressed="{{eq $c.Reaction "dislike"}}" aria-label="Dislike" title="Dislike"><span class="icon icon-dislike" aria-hidden="true"></span><span data-reaction-count>{{ $c.DislikeCount }}</span></button>
         </form>
-        <details class="comment-editor reply-editor"><summary class="reply-button" title="Reply"><span class="icon icon-reply" aria-hidden="true"></span>Reply</summary>
+        {{if or (not $root.Post.Locked) $root.Moder}}<details class="comment-editor reply-editor"><summary class="reply-button" title="Reply"><span class="icon icon-reply" aria-hidden="true"></span>Reply</summary>
         <form method="post" action="/post?action=comment&id={{$root.Post.ID}}&parent={{$c.ID}}" class="reply-form">
             <label for="reply-{{$c.ID}}" class="visually-hidden">Reply to {{$c.Author}}</label>
             <textarea id="reply-{{$c.ID}}" name="content" maxlength="5000" placeholder="Reply to {{$c.Author}}…" required data-preview data-draft="reply-{{$c.ID}}"></textarea>
             <div class="editor-actions"><button type="submit" class="primary">Reply</button><button type="button" data-cancel-editor>Cancel</button></div>
-        </form></details>
+        </form></details>{{end}}
         {{if eq $c.UserID $root.SessionUserID}}
         <details class="comment-editor"><summary class="edit-button icon-button" aria-label="Edit comment" title="Edit"><span class="icon icon-edit" aria-hidden="true"></span></summary>
         <form method="post" action="/comment?id={{$c.ID}}&action=update" data-confirm="Save changes to this comment?">

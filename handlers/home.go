@@ -68,6 +68,10 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["SelectedCategory"] = selectedCategory
+	if v.LoggedIn && selectedCategory > 0 {
+		data["FollowingCategory"] = database.Following(db, v.ID, "category", selectedCategory)
+	}
+	data["RequestURI"] = r.URL.RequestURI()
 	data["Posts"] = posts
 	data["Categories"] = categories
 

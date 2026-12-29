@@ -122,6 +122,10 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 	commentSort := sortComments(comments, r.URL.Query().Get("csort"))
 	shown := commentsToShow(comments, r)
 	data["Creator"] = creator
+	if post.Poll, err = database.GetPoll(db, postID, UserID); err != nil {
+		ErrorHandler(w, "Unable to load the poll", http.StatusInternalServerError)
+		return
+	}
 	data["Post"] = post
 	data["Comments"] = comments[:shown]
 	data["CommentTotal"] = countComments(comments)
@@ -167,7 +171,42 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			database.Audit(db, userID, database.AuditPostDeleted, "post", postID, title)
 		}
 
+	case "pin", "unpin", "lock", "unlock":
+		if !moders {
+			ErrorHandler(w, "Only moderators and the administrator can do this", http.StatusForbidden)
+			return errors.New("forbidden")
+		}
+		var err error
+		if action == "pin" || action == "unpin" {
+			err = database.SetPinned(db, postID, action == "pin")
+		} else {
+			err = database.SetLocked(db, postID, action == "lock")
+		}
+		if err != nil {
+			ErrorHandler(w, "Unable to update the post", http.StatusInternalServerError)
+			return err
+		}
+		database.Audit(db, userID, map[string]string{"pin": database.AuditPostPinned, "unpin": database.AuditPostUnpinned, "lock": database.AuditPostLocked, "unlock": database.AuditPostUnlocked}[action], "post", postID, database.PostTitle(db, postID))
+	case "follow":
+		if _, err := database.ToggleSubscription(db, userID, "post", postID); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
+	case "vote":
+		if database.PostLocked(db, postID) {
+			ErrorHandler(w, "This discussion is closed", http.StatusForbidden)
+			return errors.New("locked")
+		}
+		option, _ := strconv.Atoi(r.FormValue("option"))
+		if err := database.Vote(db, postID, userID, option); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
 	case "comment":
+		if !moders && database.PostLocked(db, postID) {
+			ErrorHandler(w, "This discussion is closed to new comments", http.StatusForbidden)
+			return errors.New("locked")
+		}
 		commentText := r.FormValue("content")
 		if strings.TrimSpace(commentText) == "" {
 			ErrorHandler(w, "Comment text is required", http.StatusBadRequest)
