@@ -33,6 +33,8 @@ type Comment struct {
 	QuoteText   string
 	// ContentHTML is Content with @mentions linked; filled in by the handler.
 	ContentHTML template.HTML
+	// Hidden is set when the viewer blocked the author.
+	Hidden bool
 }
 
 type Post struct {

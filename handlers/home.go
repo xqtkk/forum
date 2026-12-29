@@ -56,7 +56,7 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 	if sort == database.SortRelevant && search == "" {
 		sort = database.SortNew
 	}
-	feed := database.FeedQuery{CategoryID: categoryID, Search: search, Sort: sort, Limit: 20, Offset: (page - 1) * 20}
+	feed := database.FeedQuery{CategoryID: categoryID, Search: search, Sort: sort, ViewerID: v.ID, Limit: 20, Offset: (page - 1) * 20}
 	posts, err := database.GetFeed(db, feed)
 	if err != nil {
 		ErrorHandler(w, "Error fetching posts", http.StatusInternalServerError)

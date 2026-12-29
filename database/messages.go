@@ -119,6 +119,32 @@ func Thread(db *sql.DB, viewerID, otherID, limit int) ([]Message, error) {
 	return list, err
 }
 
+// ThreadAfter returns the messages between two members newer than afterID,
+// oldest first, and marks the ones sent to the viewer as read.
+func ThreadAfter(db *sql.DB, viewerID, otherID, afterID int) ([]Message, error) {
+	rows, err := db.Query(`SELECT id, sender_id, body, created_at, read_at IS NOT NULL FROM messages
+		WHERE id>? AND ((sender_id=? AND recipient_id=?) OR (sender_id=? AND recipient_id=?)) ORDER BY id LIMIT 100`, afterID, viewerID, otherID, otherID, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	var list []Message
+	for rows.Next() {
+		var m Message
+		if err = rows.Scan(&m.ID, &m.SenderID, &m.Body, &m.CreatedAt, &m.Read); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		m.Mine = m.SenderID == viewerID
+		list = append(list, m)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	_, err = db.Exec("UPDATE messages SET read_at=CURRENT_TIMESTAMP WHERE sender_id=? AND recipient_id=? AND read_at IS NULL", otherID, viewerID)
+	return list, err
+}
+
 // UnreadMessages counts the messages waiting for the user.
 func UnreadMessages(db *sql.DB, userID int) (int, error) {
 	var n int

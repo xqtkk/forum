@@ -69,6 +69,12 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
 		return
 	}
+	blocked, err := database.BlockedIDs(db, UserID)
+	if err != nil {
+		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
+		return
+	}
+	hideBlocked(comments, blocked)
 	post.ContentHTML, err = mentionHTML(db, post.Content)
 	if err != nil {
 		ErrorHandler(w, "Unable to load post", http.StatusInternalServerError)
@@ -215,6 +221,10 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 		if strings.TrimSpace(commentText) == "" {
 			ErrorHandler(w, "Comment text is required", http.StatusBadRequest)
 			return errors.New("invalid action or content")
+		}
+		if err := checkWriting(db, userID, "comment", commentText); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
 		}
 		var err error
 		if parent, _ := strconv.Atoi(r.URL.Query().Get("parent")); parent > 0 {
@@ -374,6 +384,15 @@ func sortComments(threads []database.Comment, order string) string {
 		order = "old"
 	}
 	return order
+}
+
+// hideBlocked folds away comments by members the viewer blocked; the
+// replies under them stay readable.
+func hideBlocked(threads []database.Comment, blocked map[int]bool) {
+	for i := range threads {
+		threads[i].Hidden = blocked[threads[i].UserID]
+		hideBlocked(threads[i].Replies, blocked)
+	}
 }
 
 func countComments(threads []database.Comment) int {

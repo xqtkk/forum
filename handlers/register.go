@@ -25,6 +25,12 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Invalid form", 400)
 		return
 	}
+	// A field people never see: only bots fill it in. They get the same
+	// answer as a person would, so they do not learn to skip it.
+	if strings.TrimSpace(r.FormValue("website")) != "" {
+		http.Redirect(w, r, "/login?registered=1", http.StatusSeeOther)
+		return
+	}
 	req := RegisterRequest{strings.ToLower(strings.TrimSpace(r.FormValue("email"))), strings.TrimSpace(r.FormValue("username")), r.FormValue("password")}
 	data := authForm{Email: req.Email, Username: req.Username}
 	invalid := func(message string) { data.Check = message; renderAuth(w, "register.html", 422, data) }

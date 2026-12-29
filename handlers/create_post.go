@@ -82,6 +82,10 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
+		if err := checkWriting(db, userID, "post", title, content, r.FormValue("poll")); err != nil {
+			ErrorHandler(w, err.Error(), 422)
+			return
+		}
 		pollOptions, err := database.ParsePollOptions(r.FormValue("poll"))
 		if err != nil {
 			ErrorHandler(w, err.Error(), 422)

@@ -124,10 +124,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 11 {
+	if version > 12 {
 		return fmt.Errorf("database schema %d is newer than this application", version)
 	}
-	if version == 11 {
+	if version == 12 {
 		return CheckIntegrity(db)
 	}
 	conn, err := db.Conn(context.Background())
@@ -368,6 +368,32 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
+	if version < 12 {
+		for _, q := range []string{
+			// Members can block each other: no messages, hidden posts and comments.
+			"CREATE TABLE user_blocks(blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(blocker_id,blocked_id))",
+			"CREATE INDEX user_blocks_blocked ON user_blocks(blocked_id)",
+			// Words the administrator does not allow in posts, comments and messages.
+			"CREATE TABLE banned_words(word TEXT PRIMARY KEY COLLATE NOCASE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+			// Questions: the author marks the comment that solved it.
+			"ALTER TABLE posts ADD COLUMN solved_comment_id INTEGER REFERENCES comments(id) ON DELETE SET NULL",
+			// Views, and when each member last opened a post ("new since your last visit").
+			"ALTER TABLE posts ADD COLUMN views INTEGER NOT NULL DEFAULT 0",
+			"CREATE TABLE post_visits(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, seen_at TEXT NOT NULL, PRIMARY KEY(user_id,post_id))",
+			"ALTER TABLE users ADD COLUMN last_feed_visit TEXT",
+			// Notification kinds a member turned off.
+			"CREATE TABLE notification_mutes(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, PRIMARY KEY(user_id,kind))",
+			// Weekly email digest.
+			"ALTER TABLE users ADD COLUMN digest_weekly INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN digest_sent_at TEXT",
+			// Posts that publish themselves later.
+			"ALTER TABLE posts ADD COLUMN publish_at TEXT",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
 	rows, err := tx.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -377,7 +403,7 @@ func migrate(db *sql.DB) error {
 	if invalid {
 		return fmt.Errorf("foreign key validation failed; migration rolled back")
 	}
-	if _, err = tx.Exec("PRAGMA user_version=11"); err != nil {
+	if _, err = tx.Exec("PRAGMA user_version=12"); err != nil {
 		return err
 	}
 	return tx.Commit()

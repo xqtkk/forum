@@ -51,6 +51,10 @@ func handleCommentActions(w http.ResponseWriter, r *http.Request, db *sql.DB, co
 			ErrorHandler(w, "Comment content is required", http.StatusBadRequest)
 			return errors.New("invalid action or content")
 		}
+		if err := database.CheckWords(db, newContent); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
 		if err := database.UpdateComment(db, commentID, userID, newContent); err != nil {
 			ErrorHandler(w, "Error updating comment", http.StatusInternalServerError)
 			return err

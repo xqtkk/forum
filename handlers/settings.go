@@ -293,6 +293,10 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["TwoFactor"], data["RecoveryLeft"] = twoFactor, recoveryLeft
+	if data["Blocked"], err = database.BlockedMembers(db, v.ID); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
 	data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
 	renderPage(w, "settings.html", data)
 }

@@ -118,7 +118,7 @@
 <li class="comment-item{{if .IsReply}} comment-reply{{end}}" id="comment-{{$c.ID}}">
     <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{template "rolebadge" $c.AuthorRole}}{{template "reputation" $c.AuthorReputation}}{{if eq $c.UserID $root.Post.AuthorID}}<span class="badge badge-author" title="{{t "Wrote this post"}}">{{t "Author"}}</span>{{end}}<span class="meta-sep">·</span>{{when $c.CreatedAt}}{{if $c.Edited}}<span class="edited-mark" title="{{t "This comment was edited"}}">{{t "edited"}}</span>{{end}}</p>
     {{if $c.QuoteID}}<a class="reply-quote" href="#comment-{{$c.QuoteID}}"><span class="icon icon-reply" aria-hidden="true"></span><span class="reply-quote-author">{{$c.QuoteAuthor}}</span><span class="reply-quote-text">{{$c.QuoteText}}</span></a>{{end}}
-    <p class="comment-content">{{ $c.ContentHTML }}</p>
+    {{if $c.Hidden}}<details class="hidden-comment"><summary>{{t "Hidden: you blocked this member. Show anyway"}}</summary><p class="comment-content">{{ $c.ContentHTML }}</p></details>{{else}}<p class="comment-content">{{ $c.ContentHTML }}</p>{{end}}
     {{if $root.LoggedIn}}
     <div class="comment-actions" data-reactions>
         <form method="post" action="/comment?id={{$c.ID}}&action=like">

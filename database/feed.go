@@ -18,6 +18,7 @@ type FeedQuery struct {
 	CategoryID *int
 	Search     string // matched against title and content, case-insensitively
 	Sort       string // SortNew (default), SortTop or SortDiscussed
+	ViewerID   int    // posts by members the viewer blocked are left out
 	Limit      int    // 0 means no limit
 	Offset     int
 }
@@ -48,6 +49,10 @@ func likePattern(text string) string {
 func (q FeedQuery) where() (string, []interface{}) {
 	conditions := []string{"p.status='published'"}
 	var args []interface{}
+	if q.ViewerID > 0 {
+		conditions = append(conditions, "p.author_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id=?)")
+		args = append(args, q.ViewerID)
+	}
 	if q.CategoryID != nil {
 		conditions = append(conditions, "(EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id AND pc.category_id=?) OR (NOT EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id) AND p.category_id=?))")
 		args = append(args, *q.CategoryID, *q.CategoryID)

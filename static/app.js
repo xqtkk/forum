@@ -33,7 +33,7 @@ if(notificationBadge){
  const openStream=()=>{
   if(!('EventSource' in window)){startPolling();return;}
   stream=new EventSource('/notifications/stream');
-  stream.onmessage=event=>{try{const data=JSON.parse(event.data);show(Number(data.count)||0);showMessages(Number(data.messages)||0);}catch{}};
+  stream.onmessage=event=>{try{const data=JSON.parse(event.data);show(Number(data.count)||0);showMessages(Number(data.messages)||0);document.dispatchEvent(new CustomEvent('forum:counts',{detail:data}));}catch{}};
   stream.addEventListener('signedout',()=>{stream.close();stream=null;});
   stream.onerror=()=>{if(stream&&stream.readyState===EventSource.CLOSED){stream=null;startPolling();}};
  };
@@ -225,3 +225,48 @@ document.querySelectorAll('[data-reload]').forEach(link=>link.addEventListener('
 // Header menus close when clicking elsewhere or pressing Escape.
 document.addEventListener('click',event=>{document.querySelectorAll('details.nav-more[open],details.account-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')document.querySelectorAll('details.nav-more[open],details.account-menu[open]').forEach(menu=>{menu.open=false;});});
+
+// A conversation updates by itself: new messages appear as they arrive, and
+// sending does not reload the page. Without this script the form still works.
+(function(){
+ const thread=document.querySelector('.message-thread[data-thread]');
+ if(!thread)return;
+ const other=thread.dataset.thread;
+ let last=Math.max(0,...[...thread.querySelectorAll('[data-message-id]')].map(li=>Number(li.dataset.messageId)));
+ let busy=false;
+ const add=messages=>{
+  for(const m of messages){
+   if(m.id<=last||thread.querySelector(`[data-message-id="${m.id}"]`))continue;
+   thread.querySelector('.empty-state')?.remove();
+   const li=document.createElement('li');li.className='message-bubble'+(m.mine?' mine':'');li.dataset.messageId=m.id;
+   const body=document.createElement('p');body.className='message-body';body.textContent=m.body;
+   const meta=document.createElement('span');meta.className='message-meta';const time=document.createElement('time');time.className='when';time.dateTime=m.at;time.textContent=m.when;meta.append(time);
+   li.append(body,meta);thread.append(li);last=Math.max(last,m.id);
+  }
+  thread.lastElementChild?.scrollIntoView({block:'end'});
+ };
+ const poll=async()=>{
+  if(busy||document.hidden)return;busy=true;
+  try{const r=await fetch(`/messages?with=${other}&after=${last}`,{headers:{Accept:'application/json'},credentials:'same-origin'});if(r.ok)add((await r.json()).messages);}catch{}
+  finally{busy=false;}
+ };
+ document.addEventListener('forum:counts',poll);
+ document.addEventListener('visibilitychange',poll);
+ setInterval(poll,20000);
+ const form=document.querySelector('form[data-live-message]');
+ if(!form)return;
+ const status=document.createElement('p');status.className='field-hint message-status';status.setAttribute('role','status');form.after(status);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const area=form.querySelector('textarea');if(!area.value.trim())return;
+  const button=form.querySelector('button[type=submit]');button.disabled=true;status.textContent='';
+  const data=new URLSearchParams(new FormData(form));data.set('after',String(last));
+  try{
+   const r=await fetch(form.action,{method:'POST',body:data,headers:{Accept:'application/json'},credentials:'same-origin'});
+   const answer=await r.json().catch(()=>({}));
+   if(r.ok){area.value='';area.dispatchEvent(new Event('input'));add(answer.messages||[]);}
+   else status.textContent=answer.error||tr('The message was not sent. Try again.','Сообщение не отправлено. Попробуйте ещё раз.');
+  }catch{status.textContent=tr('No connection. The message was not sent.','Нет связи. Сообщение не отправлено.');}
+  finally{button.disabled=false;area.focus();}
+ });
+})();

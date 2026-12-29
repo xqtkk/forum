@@ -126,6 +126,10 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
+		if err := database.CheckWords(db, title, content); err != nil {
+			ErrorHandler(w, err.Error(), 422)
+			return
+		}
 		existing, err := database.PostImages(db, postID)
 		if err != nil {
 			ErrorHandler(w, "Unable to read images", http.StatusInternalServerError)
