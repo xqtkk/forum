@@ -112,6 +112,11 @@ func main() {
 		if err = database.CreateUser(db, email, name, password, role); err != nil {
 			log.Fatal(err)
 		}
+		// The server owner creates these accounts, so there is no address to
+		// confirm: without this, production would refuse their first sign-in.
+		if _, err = db.Exec("UPDATE users SET email_verified=1 WHERE LOWER(email)=LOWER(?)", email); err != nil {
+			log.Fatal(err)
+		}
 		fmt.Fprintf(os.Stdout, "%s created\nUsername: %s\nEmail: %s\nPassword: %s\n", role, name, email, password)
 	}
 }
