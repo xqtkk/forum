@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Statistics · Forum</title><link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+<body class="page-stats">{{template "site-header" .}}
+<main><section class="content">
+<h1>Statistics</h1>
+<div class="stat-tiles">
+<div class="stat-tile"><span class="stat-label">Members</span><strong>{{.Totals.Users}}</strong><span class="stat-note">+{{.Totals.NewUsersWeek}} this week</span></div>
+<div class="stat-tile"><span class="stat-label">Posts</span><strong>{{.Totals.Posts}}</strong>{{if .Totals.PendingPosts}}<a class="stat-note" href="/moderation">{{.Totals.PendingPosts}} waiting for approval</a>{{else}}<span class="stat-note">none waiting</span>{{end}}</div>
+<div class="stat-tile"><span class="stat-label">Comments</span><strong>{{.Totals.Comments}}</strong></div>
+<div class="stat-tile"><span class="stat-label">Open reports</span><strong>{{.Totals.OpenReports}}</strong>{{if .Totals.OpenReports}}<a class="stat-note" href="/reports">Review</a>{{end}}</div>
+<div class="stat-tile"><span class="stat-label">Moderators</span><strong>{{.Totals.Moderators}}</strong></div>
+<div class="stat-tile"><span class="stat-label">Suspended</span><strong>{{.Totals.Suspended}}</strong></div>
+</div>
+<h2>Last {{.StatsDays}} days</h2>
+<div class="chart-grid-list">{{range .Series}}<figure class="chart-card"><figcaption><span>{{.Title}}</span><strong>{{.Total}}</strong></figcaption>{{.Chart}}</figure>{{end}}</div>
+{{if .Series}}<details class="chart-table"><summary>Show as a table</summary><table><thead><tr><th>Day (UTC)</th>{{range .Series}}<th>{{.Title}}</th>{{end}}</tr></thead><tbody>
+{{$series := .Series}}{{range $i, $d := (index .Series 0).Days}}<tr><td>{{$d.Day}}</td>{{range $series}}<td>{{(index .Days $i).Count}}</td>{{end}}</tr>{{end}}
+</tbody></table></details>{{end}}
+<p class="muted">Days are counted in UTC. Deleted accounts are not counted as members.</p>
+</section></main>{{template "site-footer" .}}</body></html>
