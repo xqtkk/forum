@@ -7,38 +7,12 @@ import (
 )
 
 func CategoryHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверяем сессию пользователя
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	UserID := sessionUser.ID
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
+	v, h, ok := adminOnly(w, r)
+	if !ok {
 		return
 	}
-
-	// Подключаемся к базе данных
-	db, release, err := requestDB(r)
-	if err != nil {
-		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-		return
-	}
-	defer release()
-
-	// Проверяем роль пользователя (только admin может видеть страницу)
-	role, err := GetUserRole(db, UserID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-		return
-	}
-	if role != "admin" {
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
-	}
+	defer h.release()
+	db := h.DB
 
 	// Обработка POST-запросов (создание, редактирование, удаление)
 	if r.Method == http.MethodPost {
@@ -115,11 +89,12 @@ func CategoryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := map[string]interface{}{
-		"Username":   username,
-		"Categories": categories,
-		"Admin":      true,
+	data, err := pageData(db, v)
+	if err != nil {
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
+		return
 	}
+	data["Categories"] = categories
 
 	// Отправляем данные в шаблон
 	err = executeTemplate(w, tmpl, data)

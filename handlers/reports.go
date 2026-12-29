@@ -13,43 +13,17 @@ type Report struct {
 	PostID    int
 	PostTitle string
 	Reporter  string
+	Reason    string
 }
 
 // ReportsHandler - обработчик для отображения открытых репортов
 func ReportsHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверяем сессию пользователя
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	v, h, ok := adminOnly(w, r)
+	if !ok {
 		return
 	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	Username := sessionUser.Initial
-	UserID := sessionUser.ID
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-
-	// Подключаемся к базе данных
-	db, release, err := requestDB(r)
-	if err != nil {
-		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-		return
-	}
-	defer release()
-
-	// Проверяем роль пользователя (только admin может видеть страницу)
-	role, err := GetUserRole(db, UserID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-		return
-	}
-	if role != "admin" {
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
-	}
+	defer h.release()
+	db := h.DB
 
 	// Обработка POST-запросов (действия с репортами)
 	if r.Method == http.MethodPost {
@@ -67,24 +41,24 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		var postID int
+		if err := db.QueryRow("SELECT post_id FROM reports WHERE id = ? AND status='open'", reportIDInt).Scan(&postID); err != nil {
+			ErrorHandler(w, "Report not found", http.StatusNotFound)
+			return
+		}
 		switch action {
-		case "ignore":
-
-			// Получаем post_id из репорта
-			var postID int
-			err := db.QueryRow("SELECT post_id FROM reports WHERE id = ?", reportIDInt).Scan(&postID)
-			if err != nil {
-				ErrorHandler(w, "Report not found", http.StatusNotFound)
-				return
-			}
-
-			// Удаляем/обновляем репорт
-			err = database.DeletePostReport(db, postID)
-			if err != nil {
+		case "dismiss", "ignore":
+			// The post stays; the reporting moderators are told.
+			if err := database.DismissReports(db, postID); err != nil {
 				ErrorHandler(w, "Error updating report status", http.StatusInternalServerError)
 				return
 			}
-
+		case "delete":
+			// Deleting the post resolves the reports and notifies the moderators.
+			if err := database.DeletePost(db, postID); err != nil {
+				ErrorHandler(w, "Error deleting post", http.StatusInternalServerError)
+				return
+			}
 		default:
 			ErrorHandler(w, "Invalid action", http.StatusBadRequest)
 			return
@@ -97,11 +71,12 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Получаем список репортов
 	rows, err := db.Query(`
-		SELECT reports.id, reports.post_id, COALESCE(posts.title, 'Deleted Post'), users.username
+		SELECT reports.id, reports.post_id, COALESCE(posts.title, 'Deleted Post'), users.username, reports.reason
 		FROM reports
 		LEFT JOIN posts ON reports.post_id = posts.id
 		LEFT JOIN users ON reports.reported_by = users.id
 		WHERE reports.status = 'open'
+		ORDER BY reports.id
 	`)
 	if err != nil {
 		ErrorHandler(w, "Database query error", http.StatusInternalServerError)
@@ -115,7 +90,7 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 		var report Report
 		var postTitle sql.NullString
 
-		if err := rows.Scan(&report.ID, &report.PostID, &postTitle, &report.Reporter); err != nil {
+		if err := rows.Scan(&report.ID, &report.PostID, &postTitle, &report.Reporter, &report.Reason); err != nil {
 			ErrorHandler(w, "Error scanning reports", http.StatusInternalServerError)
 			return
 		}
@@ -141,11 +116,12 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := map[string]interface{}{
-		"Username": Username,
-		"Reports":  reports,
-		"Admin":    true,
+	data, err := pageData(db, v)
+	if err != nil {
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
+		return
 	}
+	data["Reports"] = reports
 
 	// Отправляем данные в шаблон
 	err = executeTemplate(w, tmpl, data)

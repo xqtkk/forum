@@ -19,8 +19,18 @@ func EditPost(db *sql.DB, title, content string, categoryIDs []int, updatedAt st
 	if len(categoryIDs) > 0 {
 		legacyCategoryID = categoryIDs[0]
 	}
+	var oldContent, status string
+	var author int
+	if err = tx.QueryRow("SELECT content,status,author_id FROM posts WHERE id=?", id).Scan(&oldContent, &status, &author); err != nil {
+		return err
+	}
 	if _, err = tx.Exec("UPDATE posts SET title=?,content=?,category_id=?,updated_at=?,image_path=? WHERE id=?", title, content, legacyCategoryID, updatedAt, imagePath, id); err != nil {
 		return err
+	}
+	if status == StatusPublished {
+		if err = notifyPostMentions(tx, content, id, author, mentionSet(oldContent)); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.Exec("DELETE FROM post_categories WHERE post_id=?", id); err != nil {
 		return err
@@ -44,11 +54,20 @@ func ToggleLike(db *sql.DB, postID, userID int) error {
 func ToggleDislike(db *sql.DB, postID, userID int) error {
 	return toggleReaction(db, "post", postID, userID, "dislike")
 }
-func DeletePost(db *sql.DB, postID int) error {
-	_, err := db.Exec("DELETE FROM posts WHERE id=?", postID)
-	return err
-}
 func AddComment(db *sql.DB, postID, userID int, content string) error {
+	return addComment(db, postID, userID, 0, content)
+}
+
+// AddReply adds a reply to a comment. Replies are kept one level deep: a reply
+// to a reply is attached to the same top-level comment.
+func AddReply(db *sql.DB, postID, userID, parentID int, content string) error {
+	if parentID < 1 {
+		return fmt.Errorf("invalid parent comment")
+	}
+	return addComment(db, postID, userID, parentID, content)
+}
+
+func addComment(db *sql.DB, postID, userID, parentID int, content string) error {
 	content = strings.TrimSpace(content)
 	if len([]rune(content)) < 1 || len([]rune(content)) > 5000 {
 		return fmt.Errorf("comment must contain 1–5,000 characters")
@@ -62,7 +81,28 @@ func AddComment(db *sql.DB, postID, userID int, content string) error {
 	if err = tx.QueryRow("SELECT author_id FROM posts WHERE id=?", postID).Scan(&owner); err != nil {
 		return err
 	}
-	result, err := tx.Exec("INSERT INTO comments(post_id,user_id,content) VALUES(?,?,?)", postID, userID, content)
+	var parent interface{}
+	parentAuthor := 0
+	if parentID > 0 {
+		var parentPost int
+		var root sql.NullInt64
+		if err = tx.QueryRow("SELECT post_id,parent_id,user_id FROM comments WHERE id=?", parentID).Scan(&parentPost, &root, &parentAuthor); err != nil {
+			return fmt.Errorf("parent comment not found")
+		}
+		if parentPost != postID {
+			return fmt.Errorf("parent comment belongs to another post")
+		}
+		if root.Valid {
+			parent = root.Int64
+		} else {
+			parent = parentID
+		}
+	}
+	var replyTo interface{}
+	if parentID > 0 {
+		replyTo = parentID
+	}
+	result, err := tx.Exec("INSERT INTO comments(post_id,user_id,content,parent_id,reply_to_id) VALUES(?,?,?,?,?)", postID, userID, content, parent, replyTo)
 	if err != nil {
 		return err
 	}
@@ -70,13 +110,89 @@ func AddComment(db *sql.DB, postID, userID int, content string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec("INSERT INTO activities(user_id,activity_type,post_id,comment_id,comment_content) VALUES(?,'You commented',?,?,?)", userID, postID, commentID, content); err != nil {
+	activity := "You commented"
+	if parentID > 0 {
+		activity = "You replied to a comment"
+	}
+	if _, err = tx.Exec("INSERT INTO activities(user_id,activity_type,post_id,comment_id,comment_content) VALUES(?,?,?,?,?)", userID, activity, postID, commentID, content); err != nil {
 		return err
 	}
-	if owner != userID {
+	if parentAuthor != 0 && parentAuthor != userID {
+		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a reply',?,?,?)", parentAuthor, postID, commentID, content); err != nil {
+			return err
+		}
+	}
+	if owner != userID && owner != parentAuthor {
 		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a comment',?,?,?)", owner, postID, commentID, content); err != nil {
 			return err
 		}
 	}
+	if err = notifyMentions(tx, content, postID, commentID, userID, parentAuthor); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// notifyMentions sends "You were mentioned" to every @user in content, except
+// the author and anyone in skip (already notified about this comment).
+func notifyMentions(tx *sql.Tx, content string, postID int, commentID int64, author int, skip ...int) error {
+	return notifyMentionsExcept(tx, content, postID, commentID, author, nil, skip...)
+}
+
+// mentionSet returns the lower-cased names mentioned in text.
+func mentionSet(text string) map[string]bool {
+	set := map[string]bool{}
+	for _, m := range FindMentions(text) {
+		set[strings.ToLower(m.Name)] = true
+	}
+	return set
+}
+
+// mentionedUsers resolves the @users in content, leaving out names in known.
+func mentionedUsers(tx *sql.Tx, content string, known map[string]bool) (map[string]int, error) {
+	var names []string
+	for _, m := range FindMentions(content) {
+		if !known[strings.ToLower(m.Name)] {
+			names = append(names, m.Name)
+		}
+	}
+	return ResolveUsernames(tx, names)
+}
+
+func notifyMentionsExcept(tx *sql.Tx, content string, postID int, commentID int64, author int, known map[string]bool, skip ...int) error {
+	ids, err := mentionedUsers(tx, content, known)
+	if err != nil {
+		return err
+	}
+	done := map[int]bool{author: true}
+	for _, id := range skip {
+		done[id] = true
+	}
+	for _, id := range ids {
+		if done[id] {
+			continue
+		}
+		done[id] = true
+		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You were mentioned',?,?,?)", id, postID, commentID, content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// notifyPostMentions notifies users mentioned in a post's text.
+func notifyPostMentions(tx *sql.Tx, content string, postID int, author int, known map[string]bool) error {
+	ids, err := mentionedUsers(tx, content, known)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if id == author {
+			continue
+		}
+		if err = notify(tx, id, "You were mentioned in a post", postID, snippet(content, 200)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -4,51 +4,19 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"forum/database"
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // PostHandler обрабатывает отображение конкретного поста
 func PostHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверка сессии
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
+	v := currentViewer(r)
+	loggedIn, UserID, Moders := v.LoggedIn, v.ID, v.IsStaff()
 
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-
-	// Получаем ID пользователя по имени
-	UserID := sessionUser.ID
-	var role string
-	if loggedIn {
-		UserID = sessionUser.ID
-
-		// Получаем роль пользователя
-		db, release, err := requestDB(r)
-		if err != nil {
-			ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-			return
-		}
-		defer release()
-
-		role, err = GetUserRole(db, UserID)
-		if err != nil {
-			ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-			return
-		}
-	}
-	Moders := false
-	if role == "moderator" || role == "admin" {
-		Moders = true
-	}
-	admin := false
-	if role == "admin" {
-		admin = true
-	}
 	// Получаем ID поста из параметров URL
 	postIDStr := r.URL.Query().Get("id")
 
@@ -78,14 +46,39 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Получаем комментарии для поста
-	comments := post.Comments
-
 	// Проверяем, является ли текущий пользователь автором поста
 	creator := post.AuthorID == UserID
 
+	// A post waiting for approval is visible only to its author and to staff,
+	// and nobody can react to it or comment on it yet.
+	if post.Pending() {
+		if !creator && !Moders {
+			ErrorHandler(w, "Post not found", http.StatusNotFound)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Query().Get("action") != "delete" {
+			ErrorHandler(w, "This post is waiting for moderator approval", http.StatusForbidden)
+			return
+		}
+	}
+
+	// Получаем комментарии для поста
+	comments := post.Comments
+	if err := linkMentions(db, comments); err != nil {
+		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
+		return
+	}
+	post.ContentHTML, err = mentionHTML(db, post.Content)
+	if err != nil {
+		ErrorHandler(w, "Unable to load post", http.StatusInternalServerError)
+		return
+	}
+
 	if r.Method == http.MethodPost && !loggedIn {
 		ErrorHandler(w, "Sign in to perform this action", 401)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Query().Get("action") != "delete" && refuseBanned(w, v) {
 		return
 	}
 	if r.Method == http.MethodPost && r.URL.Query().Get("action") == "delete" && !creator && !Moders {
@@ -114,42 +107,29 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("action") == "delete" {
 			target = "/"
 		}
+		if parent, _ := strconv.Atoi(r.URL.Query().Get("parent")); parent > 0 && r.URL.Query().Get("action") == "comment" {
+			target += "#comment-" + strconv.Itoa(parent)
+		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
-	status, err := database.GetPromotionStatus(db, UserID)
+	data, err := pageData(db, v)
 	if err != nil {
-		ErrorHandler(w, "Error fetching promotion status", http.StatusInternalServerError)
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 		return
 	}
-	stat := true
-	if status == "pending" {
-		stat = false
+	shown := commentsToShow(comments, r)
+	data["Creator"] = creator
+	data["Post"] = post
+	data["Comments"] = comments[:shown]
+	data["CommentTotal"] = countComments(comments)
+	if more := len(comments) - shown; more > 0 {
+		data["MoreComments"] = more
+		data["MoreCommentsURL"] = fmt.Sprintf("/post?id=%d&comments=%d#more-comments", postID, shown+commentPage)
 	}
-	// Загружаем шаблон и передаем данные
-	tmpl, err := parsePage("post.html")
-	if err != nil {
-		ErrorHandler(w, "Template parsing error", http.StatusInternalServerError)
-		return
-	}
-	data := map[string]interface{}{
-		"LoggedIn":      loggedIn,
-		"Creator":       creator,
-		"Username":      username,
-		"Post":          post,
-		"Comments":      comments,
-		"SessionUserID": UserID,
-		"Moder":         Moders,
-		"Admin":         admin,
-		"UserRole":      role,
-		"Stat":          stat,
-	}
-
-	err = executeTemplate(w, tmpl, data)
-	if err != nil {
-		ErrorHandler(w, "Error rendering template", http.StatusInternalServerError)
-		return
-	}
+	data["SessionUserID"] = UserID
+	data["ReportReasons"] = database.ReportReasons
+	renderPage(w, "post.html", data)
 }
 
 // Обрабатываем лайки, дизлайки и удаление
@@ -171,26 +151,36 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			ErrorHandler(w, "Error deleting post", http.StatusInternalServerError)
 			return err
 		}
-		database.DeletePostReport(db, postID)
 
 	case "comment":
 		commentText := r.FormValue("content")
-		if commentText == "" {
+		if strings.TrimSpace(commentText) == "" {
 			ErrorHandler(w, "Comment text is required", http.StatusBadRequest)
 			return errors.New("invalid action or content")
 		}
-		if err := database.AddComment(db, postID, userID, commentText); err != nil {
-			ErrorHandler(w, "Error adding comment", http.StatusInternalServerError)
+		var err error
+		if parent, _ := strconv.Atoi(r.URL.Query().Get("parent")); parent > 0 {
+			err = database.AddReply(db, postID, userID, parent, commentText)
+		} else {
+			err = database.AddComment(db, postID, userID, commentText)
+		}
+		if err != nil {
+			ErrorHandler(w, "Unable to add comment: "+err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
+	case "bookmark":
+		if _, err := database.ToggleBookmark(db, userID, postID); err != nil {
+			ErrorHandler(w, "Unable to update bookmark", http.StatusInternalServerError)
 			return err
 		}
 	case "report":
-		if !moders {
+		// Reports go from moderators to administrators, so only moderators report.
+		if role, err := GetUserRole(db, userID); err != nil || role != "moderator" {
 			ErrorHandler(w, "Only moderators can report posts", http.StatusForbidden)
 			return errors.New("forbidden")
 		}
-		err := database.ReportPost(db, postID, userID)
-		if err != nil {
-			ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		if err := database.ReportPost(db, postID, userID, r.FormValue("reason")); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
 			log.Println("Error updating report:", err)
 			return err
 		}
@@ -203,16 +193,8 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 }
 
 func CommentHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверка сессии
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-
-	// Получаем ID пользователя по имени
-	UserID := sessionUser.ID
+	v := currentViewer(r)
+	loggedIn, UserID := v.LoggedIn, v.ID
 
 	// Получаем ID поста из параметров URL
 	commentIDstr := r.URL.Query().Get("id")
@@ -248,18 +230,19 @@ func CommentHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action := r.URL.Query().Get("action")
+	if action != "delete" && refuseBanned(w, v) {
+		return
+	}
 	if action == "delete" || action == "update" {
 		var owner int
 		if err := db.QueryRow("SELECT user_id FROM comments WHERE id=?", commentID).Scan(&owner); err != nil {
 			ErrorHandler(w, "Comment not found", 404)
 			return
 		}
-		role, err := GetUserRole(db, UserID)
-		if err != nil {
-			ErrorHandler(w, "Unable to check permissions", 500)
-			return
-		}
-		if owner != UserID && (action == "update" || (role != "moderator" && role != "admin")) {
+		role := v.Role
+		// Authors edit and delete their own comments. Of the staff roles only
+		// administrators delete other people's comments; moderators handle posts.
+		if owner != UserID && (action == "update" || role != "admin") {
 			ErrorHandler(w, "You cannot change this comment", 403)
 			return
 		}
@@ -289,4 +272,40 @@ func CommentHandler(w http.ResponseWriter, r *http.Request) {
 func isReactionRequest(r *http.Request) bool {
 	action := r.URL.Query().Get("action")
 	return (action == "like" || action == "dislike") && r.Header.Get("Accept") == "application/json"
+}
+
+// commentPage is how many comment threads a post page shows at a time.
+const commentPage = 20
+
+// commentsToShow decides how many top-level threads to render: one page by
+// default, more after "Show more", and always enough to include the comment
+// a notification links to (?comment=ID).
+func commentsToShow(threads []database.Comment, r *http.Request) int {
+	shown := commentPage
+	if n, err := strconv.Atoi(r.URL.Query().Get("comments")); err == nil && n > shown {
+		shown = n
+	}
+	if target, err := strconv.Atoi(r.URL.Query().Get("comment")); err == nil && target > 0 {
+		for i, c := range threads {
+			found := c.ID == target
+			for _, reply := range c.Replies {
+				found = found || reply.ID == target
+			}
+			if found && i+1 > shown {
+				shown = i + 1
+			}
+		}
+	}
+	if shown > len(threads) {
+		shown = len(threads)
+	}
+	return shown
+}
+
+func countComments(threads []database.Comment) int {
+	n := len(threads)
+	for _, c := range threads {
+		n += len(c.Replies)
+	}
+	return n
 }

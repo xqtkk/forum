@@ -2,15 +2,41 @@ package handlers
 
 import (
 	"bytes"
+	"errors"
 	"forum/templates"
 	"html/template"
+	"io/fs"
 	"log"
 	"net/http"
 )
 
 func parsePage(name string) (*template.Template, error) {
-	return template.ParseFS(templates.Files, name, "layout.html")
+	return template.New(name).Funcs(templateFuncs).ParseFS(templateFS(), name, "layout.html")
 }
+
+var templateFuncs = template.FuncMap{
+	"when":  timeTag,
+	"plain": plainText,
+	"until": formatUTC,
+	// dict builds a map from key/value pairs, for passing several values to a sub-template.
+	"dict": func(pairs ...interface{}) (map[string]interface{}, error) {
+		if len(pairs)%2 != 0 {
+			return nil, errors.New("dict needs key/value pairs")
+		}
+		m := make(map[string]interface{}, len(pairs)/2)
+		for i := 0; i < len(pairs); i += 2 {
+			key, ok := pairs[i].(string)
+			if !ok {
+				return nil, errors.New("dict keys must be strings")
+			}
+			m[key] = pairs[i+1]
+		}
+		return m, nil
+	},
+}
+
+func templatesEmbedded() fs.FS { return templates.Files }
+
 func executeTemplate(w http.ResponseWriter, tmpl *template.Template, data interface{}) error {
 	var body bytes.Buffer
 	if err := tmpl.Execute(&body, data); err != nil {

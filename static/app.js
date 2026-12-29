@@ -24,7 +24,7 @@ if(notificationBadge){
 }
 document.querySelectorAll('form').forEach(form => {
  if (new URL(form.action).searchParams.get('action') === 'delete') {
-  form.dataset.confirm = 'Delete this item? This cannot be undone.';
+  if (!form.dataset.confirm) form.dataset.confirm = 'Delete this item? This cannot be undone.';
  }
 });
 
@@ -47,7 +47,7 @@ document.querySelectorAll('[data-reactions] form').forEach(form => {
    const response = await fetch(form.action,{method:'POST',body:new URLSearchParams(new FormData(form)),headers:{Accept:'application/json'},credentials:'same-origin'});
    if (!response.ok) throw new Error(response.status===429?'Please wait before reacting again.':response.status===401?'Your session expired. Sign in again to react.':'Unable to save reaction. Please retry.');
    const state = await response.json();
-   buttons.forEach(button=>{const kind=new URL(button.form.action).searchParams.get('action');button.textContent=(kind==='like'?'Like (':'Dislike (')+(kind==='like'?state.likes:state.dislikes)+')';button.setAttribute('aria-pressed',String(state.reaction===kind));});
+   buttons.forEach(button=>{const kind=new URL(button.form.action).searchParams.get('action');const count=kind==='like'?state.likes:state.dislikes;const slot=button.querySelector('[data-reaction-count]');if(slot){slot.textContent=count;}else{button.textContent=(kind==='like'?'Like (':'Dislike (')+count+')';}button.setAttribute('aria-pressed',String(state.reaction===kind));});
   } catch(error) {status.textContent=error.message;}
   finally {delete group.dataset.pending;buttons.forEach(button=>button.disabled=false);}
  });
@@ -88,3 +88,38 @@ if(location.pathname==='/profile'){
  document.querySelectorAll('.profile-tabs a').forEach(link=>link.addEventListener('click',()=>{try{sessionStorage.setItem(profileTabScrollKey,String(window.scrollY));}catch{}}));
 }
 document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{if(!event.defaultPrevented&&form.method.toLowerCase()==='post'){try{sessionStorage.setItem(scrollKey,String(window.scrollY));}catch{}}}));
+document.querySelectorAll('[data-avatar-input]').forEach(input=>input.addEventListener('change',()=>{if(input.files&&input.files.length){const f=input.files[0];if(f.size>5*1024*1024){alert('Avatar must be at most 5 MB');input.value='';return;}input.form.submit();}}));
+document.querySelectorAll('.reply-editor').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const t=d.querySelector('textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length);}}));
+document.querySelectorAll('[data-theme-toggle]').forEach(button=>{
+ const sync=()=>{const dark=document.documentElement.getAttribute('data-theme')==='dark';button.setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');button.title=dark?'Light theme':'Dark theme';button.setAttribute('aria-pressed',String(dark));};
+ sync();
+ button.addEventListener('click',()=>{const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',next);try{localStorage.setItem('forum-theme',next);}catch{}sync();});
+});
+document.querySelectorAll('form').forEach(form=>{
+ const chips=form.querySelector('.category-chips');
+ if(!chips)return;
+ let note=null;
+ form.addEventListener('submit',event=>{
+  if(chips.querySelector('input:checked'))return;
+  event.preventDefault();
+  if(!note){note=document.createElement('p');note.className='field-error';note.setAttribute('role','alert');note.textContent='Choose at least one category.';chips.after(note);}
+  chips.querySelector('input')?.focus();
+ });
+ chips.addEventListener('change',()=>{if(note&&chips.querySelector('input:checked')){note.remove();note=null;}});
+});
+// Times come from the server in UTC: show the exact time in the reader's own
+// time zone on hover and keep "5 minutes ago" texts fresh.
+(function(){
+ const times=document.querySelectorAll('time.when[datetime]');
+ if(!times.length)return;
+ const exact=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+ const day=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'});
+ const full=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
+ const ago=(date)=>{const s=Math.max(0,(Date.now()-date)/1000);
+  if(s<60)return'just now';const m=Math.floor(s/60);if(m<60)return m===1?'1 minute ago':m+' minutes ago';
+  const h=Math.floor(m/60);if(h<24)return h===1?'1 hour ago':h+' hours ago';if(h<48)return'yesterday';
+  const d=Math.floor(h/24);if(d<30)return d+' days ago';
+  return(date.getFullYear()===new Date().getFullYear()?day:full).format(date);};
+ const update=()=>times.forEach(t=>{const date=new Date(t.getAttribute('datetime'));if(isNaN(date))return;t.textContent=ago(date);t.title=exact.format(date);});
+ update();setInterval(update,60000);
+})();

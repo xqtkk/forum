@@ -99,3 +99,44 @@ func TestBackupsAndRetentionOnlyTouchManagedFiles(t *testing.T) {
 		t.Fatal("same-day backup is not idempotent")
 	}
 }
+
+func TestTLSConfigUsesModernCipherSuites(t *testing.T) {
+	cfg := TLSConfig(tls.Certificate{})
+	if cfg.MinVersion != tls.VersionTLS12 || len(cfg.CipherSuites) == 0 {
+		t.Fatal("TLS config too permissive")
+	}
+	insecure := map[uint16]bool{}
+	for _, s := range tls.InsecureCipherSuites() {
+		insecure[s.ID] = true
+	}
+	for _, id := range cfg.CipherSuites {
+		if insecure[id] {
+			t.Fatalf("insecure suite %s", tls.CipherSuiteName(id))
+		}
+	}
+}
+
+func TestContainerSelfSignedNeedsOptIn(t *testing.T) {
+	dir := t.TempDir()
+	original, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(original)
+	for _, key := range []string{"FORUM_ENV", "FORUM_HTTP", "TLS_CERT_FILE", "TLS_KEY_FILE", "PUBLIC_BASE_URL", "FORUM_SELF_SIGNED", "SESSION_TTL"} {
+		t.Setenv(key, "")
+	}
+	if _, err := Configure("0.0.0.0:4000"); err == nil {
+		t.Fatal("public address started without a certificate")
+	}
+	t.Setenv("FORUM_SELF_SIGNED", "1")
+	t.Setenv("PUBLIC_BASE_URL", "https://localhost:4000")
+	cfg, err := Configure("0.0.0.0:4000")
+	if err != nil || cfg == nil || len(cfg.Certificates) != 1 {
+		t.Fatalf("container start failed: %v", err)
+	}
+	t.Setenv("FORUM_ENV", "production")
+	if _, err := Configure("0.0.0.0:4000"); err == nil {
+		t.Fatal("production accepted a self-signed certificate")
+	}
+}

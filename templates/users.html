@@ -3,37 +3,45 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Users</title>
-<link rel="stylesheet" href="/static/app.css?v=5"><script src="/static/app.js?v=5" defer></script></head>
+  <title>Users · Forum</title>
+<link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/theme.js?v=8"></script><script src="/static/app.js?v=8" defer></script></head>
 <body class="page-users">
 {{template "site-header" .}}
 <main>
   <section class="content">
 <h1>Users</h1>
-<table border="1">
+<p class="muted">Suspended users can read the forum but cannot post, comment, react or ask for a role. Demote a moderator before suspending them.</p>
+<table>
   <tr>
     <th>ID</th>
     <th>Username</th>
     <th>Email</th>
     <th>Role</th>
-    <th>Action</th>
+    <th>Actions</th>
   </tr>
   {{range .Users}}
   <tr>
     <td>{{.ID}}</td>
-    <td>{{.Username}}</td>
+    <td><a href="/profile?id={{.ID}}">{{.Username}}</a></td>
     <td>{{.Email}}</td>
-    <td>{{.Role}}</td>
+    <td><span class="role-badge">{{.Role}}</span>{{if .BannedUntil}} <span class="role-badge banned-badge" title="Suspended until {{.BannedUntil}} UTC">suspended</span>{{end}}</td>
     <td>
+      <div class="action-buttons">
       {{if eq .Role "user"}}
-      <form method="post" action="/users?action=promote&id={{.ID}}">
-        <button type="submit">Promote to Moderator</button>
-      </form>
+        {{if .BannedUntil}}
+        <form method="post" action="/users?action=unban&id={{.ID}}"><button type="submit" class="small">Lift suspension</button></form>
+        {{else}}
+        <form method="post" action="/users?action=promote&id={{.ID}}"><button type="submit" class="small">Make moderator</button></form>
+        <form method="post" action="/users?action=ban&id={{.ID}}" class="ban-form" data-confirm="Suspend {{.Username}}? They will be notified.">
+          <label class="visually-hidden" for="ban-{{.ID}}">Suspend {{.Username}} for</label>
+          <select id="ban-{{.ID}}" name="duration"><option value="1d">1 day</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="forever">Until further notice</option></select>
+          <button type="submit" class="delete-button small">Suspend</button>
+        </form>
+        {{end}}
       {{else if eq .Role "moderator"}}
-      <form method="post" action="/users?action=demote&id={{.ID}}">
-        <button type="submit">Demote to User</button>
-      </form>
+        <form method="post" action="/users?action=demote&id={{.ID}}"><button type="submit" class="small">Remove moderator</button></form>
       {{end}}
+      </div>
     </td>
   </tr>
   {{end}}

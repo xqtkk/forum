@@ -23,6 +23,10 @@ func testDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Same starter categories as the server creates on start.
+	if _, err = db.Exec("INSERT OR IGNORE INTO categories(name) VALUES('General'),('Technology')"); err != nil {
+		t.Fatal(err)
+	}
 	db.Close()
 }
 
@@ -160,7 +164,7 @@ func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func configureOAuth(t *testing.T, verified bool) {
 	t.Helper()
-	for _, provider := range []string{"GOOGLE", "GITHUB"} {
+	for _, provider := range []string{"GOOGLE", "GITHUB", "DISCORD"} {
 		t.Setenv(provider+"_CLIENT_ID", "test-id")
 		t.Setenv(provider+"_CLIENT_SECRET", "test-secret")
 	}
@@ -170,14 +174,21 @@ func configureOAuth(t *testing.T, verified bool) {
 	oauthHTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		var body string
 		switch r.URL.Host + r.URL.Path {
-		case "oauth2.googleapis.com/token", "github.com/login/oauth/access_token":
+		case "oauth2.googleapis.com/token", "github.com/login/oauth/access_token", "discord.com/api/oauth2/token":
 			if err := r.ParseForm(); err != nil {
 				return nil, err
 			}
 			if r.Form.Get("code_verifier") == "" {
 				return nil, fmt.Errorf("missing PKCE verifier")
 			}
+			if r.URL.Host == "discord.com" {
+				if id, secret, ok := r.BasicAuth(); !ok || id != "test-id" || secret != "test-secret" || r.Form.Get("client_secret") != "" {
+					return nil, fmt.Errorf("discord expects HTTP Basic client credentials")
+				}
+			}
 			body = `{"access_token":"test-token","token_type":"Bearer","expires_in":3600}`
+		case "discord.com/api/users/@me":
+			body = fmt.Sprintf(`{"id":"789","username":"shared_name","global_name":"Shared","email":"discord@example.test","verified":%t}`, verified)
 		case "www.googleapis.com/oauth2/v3/userinfo":
 			body = fmt.Sprintf(`{"sub":"google-123","name":"Shared Name","email":"google@example.test","email_verified":%t}`, verified)
 		case "api.github.com/user":
@@ -187,7 +198,7 @@ func configureOAuth(t *testing.T, verified bool) {
 		default:
 			return nil, fmt.Errorf("unexpected endpoint %s", r.URL)
 		}
-		if strings.Contains(r.URL.Path, "/user") && r.Header.Get("Authorization") != "Bearer test-token" {
+		if (strings.Contains(r.URL.Path, "/user") || strings.Contains(r.URL.Path, "@me")) && r.Header.Get("Authorization") != "Bearer test-token" {
 			return nil, fmt.Errorf("missing bearer token")
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
@@ -217,7 +228,7 @@ func oauthRoundTrip(t *testing.T, provider string) *httptest.ResponseRecorder {
 }
 
 func TestOAuthProvidersCreateAndReuseIdentity(t *testing.T) {
-	for _, provider := range []string{"google", "github"} {
+	for _, provider := range []string{"google", "github", "discord"} {
 		t.Run(provider, func(t *testing.T) {
 			testDB(t)
 			configureOAuth(t, true)
@@ -245,7 +256,7 @@ func TestOAuthProvidersCreateAndReuseIdentity(t *testing.T) {
 }
 
 func TestOAuthRejectsUnverifiedEmailAndCollision(t *testing.T) {
-	for _, provider := range []string{"google", "github"} {
+	for _, provider := range []string{"google", "github", "discord"} {
 		t.Run(provider, func(t *testing.T) {
 			testDB(t)
 			configureOAuth(t, false)
@@ -381,7 +392,96 @@ func TestProviderNonSuccessStatus(t *testing.T) {
 		return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(`{}`)), Header: make(http.Header)}, nil
 	})}
 	var value json.RawMessage
-	if getProviderJSON(context.Background(), client, "https://api.github.com/user", &value) == nil {
+	if getProviderJSON(context.Background(), client, "token", "https://api.github.com/user", &value) == nil {
 		t.Fatal("accepted failed API response")
+	}
+}
+
+func TestOnlyAuthorCanEditPost(t *testing.T) {
+	testDB(t)
+	owner := addUser(t, "author@example.test", "post_author", "user")
+	addUser(t, "boss@example.test", "boss_admin", "admin")
+	addUser(t, "mod@example.test", "the_moderator", "moderator")
+	db, _ := database.OpenDB()
+	result, err := db.Exec("INSERT INTO posts(title,content,author_id) VALUES('Mine','Text',?)", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postID, _ := result.LastInsertId()
+	db.Close()
+	for email, want := range map[string]int{"boss@example.test": 403, "mod@example.test": 403, "author@example.test": 200} {
+		cookie := loginCookie(t, email)
+		r := httptest.NewRequest("GET", fmt.Sprintf("https://localhost:4000/edit-post?id=%d", postID), nil)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		EditPostHandler(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: edit form status %d, want %d", email, w.Code, want)
+		}
+		r = httptest.NewRequest("GET", fmt.Sprintf("https://localhost:4000/post?id=%d", postID), nil)
+		r.AddCookie(cookie)
+		w = httptest.NewRecorder()
+		PostHandler(w, r)
+		hasEdit := strings.Contains(w.Body.String(), "/edit-post?id=")
+		hasDelete := strings.Contains(w.Body.String(), "action=delete&amp;id=") || strings.Contains(w.Body.String(), "action=delete&id=")
+		if hasEdit != (want == 200) || !hasDelete {
+			t.Fatalf("%s: edit link %v, delete button %v", email, hasEdit, hasDelete)
+		}
+	}
+}
+
+func TestOnlyModeratorsReportPosts(t *testing.T) {
+	testDB(t)
+	owner := addUser(t, "writer@example.test", "writer", "user")
+	addUser(t, "chief@example.test", "chief_admin", "admin")
+	addUser(t, "watch@example.test", "watcher_mod", "moderator")
+	db, _ := database.OpenDB()
+	result, err := db.Exec("INSERT INTO posts(title,content,author_id) VALUES('Post','Text',?)", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postID, _ := result.LastInsertId()
+	db.Close()
+	for email, want := range map[string]int{"chief@example.test": 403, "watch@example.test": 303} {
+		cookie := loginCookie(t, email)
+		r := httptest.NewRequest("GET", fmt.Sprintf("https://localhost:4000/post?id=%d", postID), nil)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		PostHandler(w, r)
+		if strings.Contains(w.Body.String(), "action=report") != (want == 303) {
+			t.Fatalf("%s: report button visibility wrong", email)
+		}
+		w = submit(PostHandler, fmt.Sprintf("/post?id=%d&action=report", postID), url.Values{"reason": {"obscene"}}, cookie)
+		if w.Code != want {
+			t.Fatalf("%s: report status %d, want %d", email, w.Code, want)
+		}
+	}
+}
+
+func TestModeratorsCannotDeleteOthersComments(t *testing.T) {
+	testDB(t)
+	owner := addUser(t, "talker@example.test", "talker", "user")
+	addUser(t, "mod2@example.test", "mod_two", "moderator")
+	addUser(t, "admin2@example.test", "admin_two", "admin")
+	db, _ := database.OpenDB()
+	result, _ := db.Exec("INSERT INTO posts(title,content,author_id) VALUES('Post','Text',?)", owner)
+	postID, _ := result.LastInsertId()
+	result, _ = db.Exec("INSERT INTO comments(post_id,user_id,content) VALUES(?,?,'one')", postID, owner)
+	commentID, _ := result.LastInsertId()
+	db.Close()
+	mod := loginCookie(t, "mod2@example.test")
+	if w := submit(CommentHandler, fmt.Sprintf("/comment?id=%d&action=delete", commentID), url.Values{}, mod); w.Code != 403 {
+		t.Fatalf("moderator deleted a comment: %d", w.Code)
+	}
+	r := httptest.NewRequest("GET", fmt.Sprintf("https://localhost:4000/post?id=%d", postID), nil)
+	r.AddCookie(mod)
+	w := httptest.NewRecorder()
+	PostHandler(w, r)
+	if strings.Contains(w.Body.String(), fmt.Sprintf("/comment?id=%d&amp;action=delete", commentID)) {
+		t.Fatal("moderator sees comment delete button")
+	}
+	admin := loginCookie(t, "admin2@example.test")
+	if w := submit(CommentHandler, fmt.Sprintf("/comment?id=%d&action=delete", commentID), url.Values{}, admin); w.Code != 303 {
+		t.Fatalf("admin could not delete a comment: %d", w.Code)
 	}
 }

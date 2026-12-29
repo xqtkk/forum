@@ -6,13 +6,14 @@ import (
 )
 
 type authForm struct {
-	Check, Email, Username       string
-	GoogleEnabled, GitHubEnabled bool
+	Check, Email, Username                       string
+	GoogleEnabled, GitHubEnabled, DiscordEnabled bool
 }
 
 func renderAuth(w http.ResponseWriter, name string, status int, data authForm) {
 	data.GoogleEnabled = oauthConfigured("google")
 	data.GitHubEnabled = oauthConfigured("github")
+	data.DiscordEnabled = oauthConfigured("discord")
 	tmpl, err := parsePage(name)
 	var body bytes.Buffer
 	if err != nil {

@@ -4,31 +4,42 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Notifications</title>
-<link rel="stylesheet" href="/static/app.css?v=5"><script src="/static/app.js?v=5" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/theme.js?v=8"></script><script src="/static/app.js?v=8" defer></script></head>
 <body class="page-notifications">
 {{template "site-header" .}}
 
 <main>
     <h1 class="page-title">Notifications</h1>
     <section class="notifications-container">
-        {{$hasNotifications := false}}{{range .Activities}}
-        {{if not .IsRead}}{{$hasNotifications = true}}
+        <nav class="profile-tabs" aria-label="Notifications">
+            <a href="/notifications" {{if ne .Tab "archive"}}aria-current="page"{{end}}>New{{if .UnreadCount}} · {{.UnreadCount}}{{end}}</a>
+            <a href="/notifications?tab=archive" {{if eq .Tab "archive"}}aria-current="page"{{end}}>Archive{{if .ReadCount}} · {{.ReadCount}}{{end}}</a>
+        </nav>
+        {{if eq .Tab "archive"}}
+        {{range .Activities}}{{if .IsRead}}
+        <div class="notification-item">
+            <div class="notification-type">{{.Type}}</div>
+            <div class="timestamp">{{when .CreatedAt}}</div>
+            {{if .CommentContent}}<p class="comment-content">{{.CommentContent}}</p>{{end}}
+            {{if .PostID}}<a href="/post?id={{.PostID}}{{if .CommentID}}&comment={{.CommentID}}#comment-{{.CommentID}}{{end}}" class="post-link">View post</a>{{end}}
+        </div>
+        {{end}}{{end}}
+        {{if not .ReadCount}}<p class="no-posts">No archived notifications yet.</p>{{end}}
+        {{else}}
+        {{range .Activities}}{{if not .IsRead}}
         <div class="notification-item unread">
             <div class="notification-type">{{.Type}}</div>
-            <div class="timestamp">Created At: {{.CreatedAt}}</div>
-            {{if .CommentContent}}
-            <p class="comment-content">Comment: {{.CommentContent}}</p>
-            {{end}}
-            {{if .PostID}}
-            <a href="/post?id={{.PostID}}" class="post-link">View Post</a>
-            {{end}}
+            <div class="timestamp">{{when .CreatedAt}}</div>
+            {{if .CommentContent}}<p class="comment-content">{{.CommentContent}}</p>{{end}}
+            {{if .PostID}}<a href="/post?id={{.PostID}}{{if .CommentID}}&comment={{.CommentID}}#comment-{{.CommentID}}{{end}}" class="post-link">View post</a>{{end}}
             <form method="post" action="/notifications?action=read&id={{.ID}}">
                 <button type="submit" class="mark-as-read-button">Mark as Read</button>
             </form>
         </div>
+        {{end}}{{end}}
+        {{if not .UnreadCount}}<p class="no-posts">You’re all caught up. No unread notifications.</p>{{end}}
         {{end}}
-        {{end}}
-    {{if not $hasNotifications}}<p class="no-posts">You’re all caught up. No unread notifications.</p>{{end}}</section>
+    </section>
 </main>
 {{template "site-footer" .}}</body>
 </html>

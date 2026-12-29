@@ -4,28 +4,33 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Reports</title>
-<link rel="stylesheet" href="/static/app.css?v=5"><script src="/static/app.js?v=5" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/theme.js?v=8"></script><script src="/static/app.js?v=8" defer></script></head>
 <body class="page-reports">
 {{template "site-header" .}}
 <main>
   <section class="content">
-    <h1>Open Reports</h1>
+    <h1>Open reports</h1>
+    <p class="muted">Moderators report posts to you. Delete the post or keep it — the moderator gets your answer as a notification.</p>
     {{if .Reports}}
-    <table border="1">
+    <table>
       <tr>
-        <th>Post Title</th>
-        <th>Reported By</th>
-        <th>Actions</th>
+        <th>Post</th>
+        <th>Reason</th>
+        <th>Reported by</th>
+        <th>Decision</th>
       </tr>
       {{range .Reports}}
       <tr>
-        <td>{{.PostTitle}}</td>
+        <td><a href="/post?id={{.PostID}}">{{.PostTitle}}</a></td>
+        <td>{{if .Reason}}<span class="reason-tag reason-{{.Reason}}">{{.Reason}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         <td>{{.Reporter}}</td>
         <td>
           <div class="action-buttons">
-            <a href="/post?id={{.PostID}}" class="open-post">📝 Open Post</a>
-            <form method="post" action="/reports?action=ignore&id={{.ID}}">
-              <button type="submit" class="btn-ignore">❌ Ignore</button>
+            <form method="post" action="/reports?action=delete&id={{.ID}}" data-confirm="Delete “{{.PostTitle}}”? The moderator will be told the post was removed.">
+              <button type="submit" class="delete-button small">Delete post</button>
+            </form>
+            <form method="post" action="/reports?action=dismiss&id={{.ID}}">
+              <button type="submit" class="small">Keep post</button>
             </form>
           </div>
         </td>
@@ -33,7 +38,7 @@
       {{end}}
     </table>
     {{else}}
-    <p>No open reports.</p>
+    <p class="no-posts">No open reports.</p>
     {{end}}
   </section>
 </main>

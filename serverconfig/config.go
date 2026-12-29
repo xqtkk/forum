@@ -98,8 +98,11 @@ func Configure(addr string) (*tls.Config, error) {
 	}
 	certFile, keyFile := os.Getenv("TLS_CERT_FILE"), os.Getenv("TLS_KEY_FILE")
 	if certFile == "" && keyFile == "" {
-		if production || !loopback {
-			return nil, fmt.Errorf("set TLS_CERT_FILE and TLS_KEY_FILE for public HTTPS")
+		// A self-signed certificate is used on loopback, or inside a local
+		// container when FORUM_SELF_SIGNED=1 (the Docker image sets it).
+		selfSigned := os.Getenv("FORUM_SELF_SIGNED") == "1"
+		if production || (!loopback && !selfSigned) {
+			return nil, fmt.Errorf("set TLS_CERT_FILE and TLS_KEY_FILE for public HTTPS, or FORUM_SELF_SIGNED=1 for a local container")
 		}
 		certFile, keyFile, err = developmentCertificate()
 		if err != nil {
@@ -115,7 +118,7 @@ func Configure(addr string) (*tls.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{cert}}, nil
+	return TLSConfig(cert), nil
 }
 func developmentCertificate() (string, string, error) {
 	dir := ".local/tls"
@@ -152,4 +155,22 @@ func developmentCertificate() (string, string, error) {
 		return "", "", err
 	}
 	return certFile, keyFile, nil
+}
+
+// TLSConfig is the server's TLS setup: TLS 1.2 or newer, forward-secret
+// AEAD cipher suites only (TLS 1.3 suites are fixed by Go and always AEAD).
+func TLSConfig(cert tls.Certificate) *tls.Config {
+	return &tls.Config{
+		MinVersion:       tls.VersionTLS12,
+		Certificates:     []tls.Certificate{cert},
+		CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},
+		CipherSuites: []uint16{
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+		},
+	}
 }

@@ -8,18 +8,13 @@ import (
 )
 
 func EditPostHandler(w http.ResponseWriter, r *http.Request) {
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
+	v, ok := signedInViewer(w, r)
+	if !ok {
 		return
 	}
-	loggedInUserID := sessionUser.ID
+	if refuseBanned(w, v) {
+		return
+	}
 	postIDStr := r.URL.Query().Get("id")
 	if postIDStr == "" {
 		ErrorHandler(w, "Post ID is required", http.StatusBadRequest)
@@ -31,7 +26,7 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Invalid post ID", http.StatusBadRequest)
 		return
 	}
-	UserID := sessionUser.ID
+	UserID := v.ID
 	// A hidden button or user_id form field is not authorization.
 	authDB, releaseAuth, authErr := requestDB(r)
 	if authErr != nil {
@@ -44,13 +39,10 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Post not found", 404)
 		return
 	}
-	role, err := GetUserRole(authDB, UserID)
-	if err != nil {
-		ErrorHandler(w, "Unable to check permissions", 500)
-		return
-	}
-	if ownerID != UserID && role != "admin" && role != "moderator" {
-		ErrorHandler(w, "You cannot edit this post", 403)
+	// Only the author may edit a post. Moderators and administrators can
+	// delete or report posts, but not change what someone else wrote.
+	if ownerID != UserID {
+		ErrorHandler(w, "You can edit only your own posts", 403)
 		return
 	}
 
@@ -63,31 +55,6 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer release()
-		var role string
-		role, err = GetUserRole(db, loggedInUserID)
-		if err != nil {
-			ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-			return
-		}
-		status, err := database.GetPromotionStatus(db, UserID)
-		if err != nil {
-			ErrorHandler(w, "Error fetching promotion status", http.StatusInternalServerError)
-			return
-		}
-		stat := true
-		if status == "pending" {
-			stat = false
-		}
-		Moders := false
-		if role == "moderator" || role == "admin" {
-			Moders = true
-		}
-
-		admin := false
-		if role == "admin" {
-			admin = true
-		}
-
 		// Получаем пост из базы данных
 		post, err := database.GetPostByID(db, postID)
 		if err != nil {
@@ -101,29 +68,16 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Передаем категории в шаблон
-		tmpl, err := parsePage("edit_post.html")
+		data, err := pageData(db, v)
 		if err != nil {
-			ErrorHandler(w, "Template parsing error", http.StatusInternalServerError)
+			ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 			return
 		}
-
-		data := map[string]interface{}{
-			"Username": username,
-			"Moders":   Moders,
-			"UserId":   loggedInUserID,
-			"Admin":    admin,
-			"Category": categories,
-			"Check":    "",
-			"Post":     post,
-			"Stat":     stat,
-		}
-
-		err = executeTemplate(w, tmpl, data)
-		if err != nil {
-			ErrorHandler(w, "Error rendering template", http.StatusInternalServerError)
-			return
-		}
+		data["UserId"] = UserID
+		data["Category"] = categories
+		data["Check"] = ""
+		data["Post"] = post
+		renderPage(w, "edit_post.html", data)
 		return
 	}
 
@@ -163,6 +117,10 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
+		if err := database.CheckCategories(db, categoryIDs); err != nil {
+			ErrorHandler(w, err.Error(), 422)
+			return
+		}
 		savePath, err := savePostImage(r)
 		if err != nil {
 			ErrorHandler(w, err.Error(), 422)
@@ -176,7 +134,7 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Вставляем пост в базу данных
-		createdAt := time.Now().Format("2006-01-02 15:04:05")
+		createdAt := time.Now().UTC().Format("2006-01-02 15:04:05")
 		err = database.EditPost(db, title, content, categoryIDs, createdAt, postID, savePath)
 		if err != nil {
 			ErrorHandler(w, "Error saving post to database", http.StatusInternalServerError)

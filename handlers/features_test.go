@@ -21,14 +21,32 @@ func TestNotificationsHandlerRendersLayoutAndDeletedReferences(t *testing.T) {
 	if _, err := db.Exec("INSERT INTO notifications(user_id,notification_type,comment_content) VALUES(?,'You received a comment','Saved snapshot')", owner); err != nil {
 		t.Fatal(err)
 	}
-	for _, handler := range []http.HandlerFunc{NotificationsHandler, ReadNotificationsHandler} {
-		r := httptest.NewRequest("GET", "https://localhost:4000/notifications", nil)
+	for _, address := range []string{"/notifications", "/notifications?tab=archive"} {
+		r := httptest.NewRequest("GET", "https://localhost:4000"+address, nil)
 		r.AddCookie(cookie)
 		w := httptest.NewRecorder()
-		handler(w, r)
+		NotificationsHandler(w, r)
 		if w.Code != 200 || strings.Contains(w.Body.String(), "Failed to render template") || !strings.Contains(w.Body.String(), "site-header") {
 			t.Fatalf("notification template failed: %d %s", w.Code, w.Body.String())
 		}
+		if !strings.Contains(w.Body.String(), "tab=archive") {
+			t.Fatal("archive tab missing")
+		}
+	}
+	if _, err := db.Exec("UPDATE notifications SET is_read=1 WHERE user_id=?", owner); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "https://localhost:4000/notifications?tab=archive", nil)
+	r.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	NotificationsHandler(w, r)
+	if !strings.Contains(w.Body.String(), "Saved snapshot") {
+		t.Fatal("read notification not shown in archive tab")
+	}
+	w = httptest.NewRecorder()
+	ReadNotificationsHandler(w, httptest.NewRequest("GET", "https://localhost:4000/notifications/read", nil))
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/notifications?tab=archive" {
+		t.Fatalf("old archive address not redirected: %d", w.Code)
 	}
 }
 
@@ -91,7 +109,7 @@ func TestFeedPaginationPreservesCategory(t *testing.T) {
 	owner := addUser(t, "page@example.test", "page_user", "user")
 	db, _ := database.OpenDB()
 	defer db.Close()
-	if _, err := db.Exec("INSERT INTO categories(id,name) VALUES(1,'General')"); err != nil {
+	if _, err := db.Exec("INSERT OR IGNORE INTO categories(id,name) VALUES(1,'General')"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 21; i++ {

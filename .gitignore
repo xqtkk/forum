@@ -24,3 +24,6 @@ config.local.ps1
 .idea/
 *.log
 *.zip
+
+# Dev-mode sync archives
+forum-sync*.tar
