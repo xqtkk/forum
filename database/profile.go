@@ -12,6 +12,7 @@ type Profile struct {
 	AvatarPath                  string
 	BannedUntil                 string
 	PostCount, CommentCount     int
+	Deleted                     bool
 }
 type ProfileComment struct {
 	ID, PostID                    int
@@ -20,7 +21,7 @@ type ProfileComment struct {
 
 func GetProfile(db *sql.DB, id int) (Profile, error) {
 	var p Profile
-	err := db.QueryRow(`SELECT id,username,bio,role,avatar_path,CASE WHEN banned_until>CURRENT_TIMESTAMP THEN banned_until ELSE '' END,CAST(created_at AS TEXT),(SELECT COUNT(*) FROM posts WHERE author_id=u.id AND status='published'),(SELECT COUNT(*) FROM comments WHERE user_id=u.id) FROM users u WHERE id=?`, id).Scan(&p.ID, &p.Username, &p.Bio, &p.Role, &p.AvatarPath, &p.BannedUntil, &p.Joined, &p.PostCount, &p.CommentCount)
+	err := db.QueryRow(`SELECT id,username,bio,role,avatar_path,CASE WHEN banned_until>CURRENT_TIMESTAMP THEN banned_until ELSE '' END,CAST(created_at AS TEXT),(SELECT COUNT(*) FROM posts WHERE author_id=u.id AND status='published'),(SELECT COUNT(*) FROM comments WHERE user_id=u.id),deleted_at IS NOT NULL FROM users u WHERE id=?`, id).Scan(&p.ID, &p.Username, &p.Bio, &p.Role, &p.AvatarPath, &p.BannedUntil, &p.Joined, &p.PostCount, &p.CommentCount, &p.Deleted)
 	return p, err
 }
 func ProfilePosts(db *sql.DB, id, page int) ([]Post, error) {

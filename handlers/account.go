@@ -116,7 +116,7 @@ type accountUser struct {
 
 func databaseUserByEmail(db *sql.DB, email string) (accountUser, error) {
 	var u accountUser
-	err := db.QueryRow("SELECT id,email FROM users WHERE LOWER(email)=LOWER(?)", email).Scan(&u.ID, &u.Email)
+	err := db.QueryRow("SELECT id,email FROM users WHERE LOWER(email)=LOWER(?) AND deleted_at IS NULL", email).Scan(&u.ID, &u.Email)
 	if err == sql.ErrNoRows {
 		return accountUser{}, nil
 	}

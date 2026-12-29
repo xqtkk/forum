@@ -1,0 +1,234 @@
+package handlers
+
+import (
+	"database/sql"
+	"errors"
+	"forum/database"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+// settingsForm reads a small account form from a signed-in user.
+func settingsForm(w http.ResponseWriter, r *http.Request) (viewer, *dbHandle, bool) {
+	if r.Method != http.MethodPost {
+		ErrorHandler(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return viewer{}, nil, false
+	}
+	v, ok := signedInViewer(w, r)
+	if !ok {
+		return viewer{}, nil, false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	if err := r.ParseForm(); err != nil {
+		ErrorHandler(w, "Invalid form", http.StatusBadRequest)
+		return viewer{}, nil, false
+	}
+	db, release, err := requestDB(r)
+	if err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return viewer{}, nil, false
+	}
+	return v, &dbHandle{DB: db, release: release}, true
+}
+
+// checkPassword compares the user's current password. Accounts created
+// through Google, GitHub or Discord have a random one they never saw; they
+// set a real one through the reset-by-email link first.
+func checkPassword(db *sql.DB, userID int, password string) bool {
+	var hash string
+	if err := db.QueryRow("SELECT password FROM users WHERE id=?", userID).Scan(&hash); err != nil {
+		return false
+	}
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
+}
+
+func settingsError(w http.ResponseWriter, r *http.Request, code string) {
+	http.Redirect(w, r, "/profile?settings="+code+"#settings", http.StatusSeeOther)
+}
+
+// ChangePasswordHandler sets a new password after checking the current one.
+func ChangePasswordHandler(w http.ResponseWriter, r *http.Request) {
+	v, h, ok := settingsForm(w, r)
+	if !ok {
+		return
+	}
+	defer h.release()
+	if !checkPassword(h.DB, v.ID, r.FormValue("current_password")) {
+		settingsError(w, r, "wrong-password")
+		return
+	}
+	password := r.FormValue("new_password")
+	if password != r.FormValue("confirm_password") {
+		settingsError(w, r, "mismatch")
+		return
+	}
+	if err := validateCredentials(RegisterRequest{Email: "valid@example.test", Username: "valid_user", Password: password}); err != nil {
+		settingsError(w, r, "weak-password")
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		settingsError(w, r, "weak-password")
+		return
+	}
+	if _, err = h.Exec("UPDATE users SET password=? WHERE id=?", string(hash), v.ID); err != nil {
+		ErrorHandler(w, "Unable to update password", http.StatusInternalServerError)
+		return
+	}
+	_, _ = h.Exec("DELETE FROM account_tokens WHERE user_id=? AND purpose='reset'", v.ID)
+	// A fresh session ends any other sign-in that knew the old password.
+	if err = startSession(w, r, v.ID); err != nil {
+		ErrorHandler(w, "Password changed. Sign in again.", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/profile?notice=password", http.StatusSeeOther)
+}
+
+// ChangeEmailHandler sends a confirmation link to a new address. The address
+// changes only when that link is opened.
+func ChangeEmailHandler(w http.ResponseWriter, r *http.Request) {
+	v, h, ok := settingsForm(w, r)
+	if !ok {
+		return
+	}
+	defer h.release()
+	email := strings.ToLower(strings.TrimSpace(r.FormValue("new_email")))
+	if err := validateCredentials(RegisterRequest{Email: email, Username: "valid_user", Password: "Valid1!pass"}); err != nil {
+		settingsError(w, r, "bad-email")
+		return
+	}
+	if !checkPassword(h.DB, v.ID, r.FormValue("current_password")) {
+		settingsError(w, r, "wrong-password")
+		return
+	}
+	var current string
+	var taken int
+	if err := h.QueryRow("SELECT email FROM users WHERE id=?", v.ID).Scan(&current); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	if strings.EqualFold(current, email) {
+		settingsError(w, r, "same-email")
+		return
+	}
+	if err := h.QueryRow("SELECT COUNT(*) FROM users WHERE LOWER(email)=LOWER(?)", email).Scan(&taken); err != nil || taken > 0 {
+		settingsError(w, r, "email-taken")
+		return
+	}
+	token := randomToken()
+	expires := time.Now().UTC().Add(24 * time.Hour).Format("2006-01-02 15:04:05")
+	if _, err := h.Exec("DELETE FROM email_changes WHERE user_id=?", v.ID); err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	if _, err := h.Exec("INSERT INTO email_changes(token_hash,user_id,new_email,expires_at) VALUES(?,?,?,?)", tokenHash(token), v.ID, email, expires); err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	body := "Someone asked to use this address for the Forum account " + v.Name + ".\n\nTo confirm, open:\n\n" + baseURL() + "/confirm-email?token=" + token + "\n\nThe link works for 24 hours. If this was not you, ignore this email.\n"
+	if err := sendAccountMail(email, "Confirm your new Forum email", body); err != nil {
+		log.Printf("email change delivery: %v", err)
+		_, _ = h.Exec("DELETE FROM email_changes WHERE token_hash=?", tokenHash(token))
+		ErrorHandler(w, "Email delivery is not configured or is temporarily unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	// The old address hears about it too, in case the account was taken over.
+	_ = sendAccountMail(current, "Your Forum email is being changed", "A change of the email address on your Forum account "+v.Name+" to "+email+" was requested. If this was not you, reset your password now: "+baseURL()+"/forgot-password\n")
+	http.Redirect(w, r, "/profile?notice=email-sent", http.StatusSeeOther)
+}
+
+// ConfirmEmailHandler finishes an email change from the link in the email.
+func ConfirmEmailHandler(w http.ResponseWriter, r *http.Request) {
+	token := r.URL.Query().Get("token")
+	if r.Method == http.MethodGet {
+		renderAccount(w, 200, "confirm-email", token, "", "")
+		return
+	}
+	if r.Method != http.MethodPost {
+		ErrorHandler(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8192)
+	_ = r.ParseForm()
+	token = r.FormValue("token")
+	db, release, err := requestDB(r)
+	if err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	defer release()
+	tx, err := db.Begin()
+	if err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	var userID int
+	var email string
+	if err = tx.QueryRow("DELETE FROM email_changes WHERE token_hash=? AND expires_at>CURRENT_TIMESTAMP RETURNING user_id,new_email", tokenHash(token)).Scan(&userID, &email); err != nil {
+		renderAccount(w, 400, "confirm-email", "", "This link is invalid or expired. Request the change again from your profile.", "")
+		return
+	}
+	if _, err = tx.Exec("UPDATE users SET email=?,email_verified=1 WHERE id=? AND deleted_at IS NULL", email, userID); err != nil {
+		renderAccount(w, 409, "confirm-email", "", "That address is already used by another account.", "")
+		return
+	}
+	if _, err = tx.Exec("DELETE FROM account_tokens WHERE user_id=?", userID); err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	if err = tx.Commit(); err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	renderAccount(w, 200, "done", "", "", "Your email address is now "+email+".")
+}
+
+// DeleteAccountHandler removes the signed-in user's account after they type
+// their username to confirm.
+func DeleteAccountHandler(w http.ResponseWriter, r *http.Request) {
+	v, h, ok := settingsForm(w, r)
+	if !ok {
+		return
+	}
+	defer h.release()
+	if strings.TrimSpace(r.FormValue("confirm_username")) != v.Name {
+		settingsError(w, r, "confirm-delete")
+		return
+	}
+	avatar := database.AvatarPath(h.DB, v.ID)
+	name := v.Name
+	if err := database.DeleteAccount(h.DB, v.ID); err != nil {
+		if errors.Is(err, database.ErrLastAdmin) {
+			settingsError(w, r, "last-admin")
+			return
+		}
+		ErrorHandler(w, "Unable to delete the account", http.StatusInternalServerError)
+		return
+	}
+	if strings.HasPrefix(avatar, "uploads/") && !strings.Contains(avatar, "..") {
+		_ = os.Remove(avatar)
+	}
+	if v.IsStaff() {
+		database.Audit(h.DB, v.ID, database.AuditAccountDeleted, "user", v.ID, name+" ("+v.Role+")")
+	}
+	http.SetCookie(w, sessionCookie(r, "", -1))
+	renderAccount(w, 200, "done", "", "", "Your account was deleted. Your posts and comments stay on the forum without your name.")
+}
+
+// settingsMessages explain why an account form was refused.
+var settingsMessages = map[string]string{
+	"wrong-password": "The current password is not correct. If you signed up with Google, GitHub or Discord, set a password with “Reset password by email” first.",
+	"mismatch":       "The new passwords do not match.",
+	"weak-password":  "The new password needs at least 8 characters, an uppercase letter, a number and one of !@#$%^&*.",
+	"bad-email":      "That does not look like an email address.",
+	"same-email":     "That is already your email address.",
+	"email-taken":    "That address is used by another account.",
+	"confirm-delete": "Type your username exactly to delete the account.",
+	"last-admin":     "You are the only administrator. Make someone else an administrator before deleting your account.",
+}

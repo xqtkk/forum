@@ -17,7 +17,7 @@ type User struct {
 
 // GetUserByEmail получает пользователя из базы данных по email
 func GetUserByEmail(db *sql.DB, email string) (*User, error) {
-	row := db.QueryRow("SELECT id, email, username, password FROM users WHERE LOWER(email) = LOWER(?)", email)
+	row := db.QueryRow("SELECT id, email, username, password FROM users WHERE LOWER(email) = LOWER(?) AND deleted_at IS NULL", email)
 	user := &User{}
 	err := row.Scan(&user.ID, &user.Email, &user.Username, &user.PasswordHash)
 	if err != nil {
