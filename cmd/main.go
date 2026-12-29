@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"forum/database"
 	"forum/handlers"
 	"forum/ratelimit"
@@ -81,6 +82,18 @@ func run(ctx context.Context) error {
 		}
 		if created {
 			log.Printf("Dev mode: created a local administrator, credentials in .local/dev-admin.txt")
+		}
+		// Demo content loads once when .local/load-demo exists.
+		trigger := filepath.Join(".local", "load-demo")
+		if _, statErr := os.Stat(trigger); statErr == nil {
+			loaded, err := database.LoadDemo(db, filepath.Join(".local", "demo-users.txt"), time.Now())
+			if err != nil {
+				return fmt.Errorf("load demo data: %w", err)
+			}
+			_ = os.Remove(trigger)
+			if loaded {
+				log.Printf("Dev mode: loaded demo users and posts, sign-in details in .local/demo-users.txt")
+			}
 		}
 	}
 	if err = serverconfig.DailyBackup(db); err != nil {
