@@ -52,7 +52,7 @@ func NotificationsHandler(w http.ResponseWriter, r *http.Request) {
 	userID := sessionUser.ID
 
 	query := `
-	SELECT n.id, n.notification_type, CAST(n.created_at AS TEXT), p.id AS post_id, COALESCE(c.content,n.comment_content) AS comment_content, n.is_read
+	SELECT n.id, n.notification_type, CAST(n.created_at AS TEXT), p.id AS post_id, COALESCE(c.content,n.comment_content) AS comment_content, n.is_read, c.id
 	FROM notifications n
 	LEFT JOIN posts p ON n.post_id = p.id
 	LEFT JOIN comments c ON n.comment_id = c.id
@@ -120,7 +120,7 @@ func NotificationsHandler(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var activity Notification
 		// Сканируем в указатели для корректной работы с NULL
-		if err := rows.Scan(&activity.ID, &activity.Type, &activity.CreatedAt, &activity.PostID, &activity.CommentContent, &activity.IsRead); err != nil {
+		if err := rows.Scan(&activity.ID, &activity.Type, &activity.CreatedAt, &activity.PostID, &activity.CommentContent, &activity.IsRead, &activity.CommentID); err != nil {
 			log.Println(err)
 			ErrorHandler(w, "Unable to read activity", 500)
 			return
@@ -142,6 +142,19 @@ func NotificationsHandler(w http.ResponseWriter, r *http.Request) {
 		stat = false
 	}
 
+	unread, read := 0, 0
+	for _, a := range activities {
+		if a.IsRead {
+			read++
+		} else {
+			unread++
+		}
+	}
+	tab := "new"
+	if r.URL.Query().Get("tab") == "archive" {
+		tab = "archive"
+	}
+
 	tmpl, err := parsePage("notifications.html")
 	if err != nil {
 		log.Println("Error loading template:", err)
@@ -151,11 +164,15 @@ func NotificationsHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Передаем данные в шаблон
 	data := map[string]interface{}{
-		"Activities": activities,
-		"Username":   username,
-		"Moder":      Moders,
-		"Admin":      admin,
-		"Stat":       stat,
+		"Activities":  activities,
+		"Username":    username,
+		"Avatar":      sessionUser.AvatarPath,
+		"Moder":       Moders,
+		"Admin":       admin,
+		"Stat":        stat,
+		"Tab":         tab,
+		"UnreadCount": unread,
+		"ReadCount":   read,
 	}
 
 	err = executeTemplate(w, tmpl, data)
@@ -172,6 +189,7 @@ type Notification struct {
 	CommentContent *string
 	CreatedAt      string
 	IsRead         bool
+	CommentID      *int
 }
 
 func handleNotificationActions(w http.ResponseWriter, r *http.Request, db *sql.DB, ID int) error {
@@ -190,103 +208,7 @@ func handleNotificationActions(w http.ResponseWriter, r *http.Request, db *sql.D
 	return nil
 }
 
+// ReadNotificationsHandler keeps the old archive address working.
 func ReadNotificationsHandler(w http.ResponseWriter, r *http.Request) {
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-	// Получаем ID пользователя по имени
-	userID := sessionUser.ID
-
-	query := `
-	SELECT n.id, n.notification_type, CAST(n.created_at AS TEXT), p.id AS post_id, COALESCE(c.content,n.comment_content) AS comment_content, n.is_read
-	FROM notifications n
-	LEFT JOIN posts p ON n.post_id = p.id
-	LEFT JOIN comments c ON n.comment_id = c.id
-	WHERE n.user_id = $1
-	ORDER BY n.created_at DESC;
-	`
-	// Открываем соединение с базой данных
-	db, release, err := requestDB(r)
-	if err != nil {
-		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-		return
-	}
-	defer release()
-	var role string
-	role, err = GetUserRole(db, userID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-		return
-	}
-	Moders := false
-	if role == "moderator" || role == "admin" {
-		Moders = true
-	}
-
-	admin := false
-	if role == "admin" {
-		admin = true
-	}
-
-	rows, err := db.Query(query, userID)
-	if err != nil {
-		ErrorHandler(w, "Database query failed", http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-
-	var activities []Notification
-	for rows.Next() {
-		var activity Notification
-		// Сканируем в указатели для корректной работы с NULL
-		if err := rows.Scan(&activity.ID, &activity.Type, &activity.CreatedAt, &activity.PostID, &activity.CommentContent, &activity.IsRead); err != nil {
-			log.Println(err)
-			ErrorHandler(w, "Unable to read activity", 500)
-			return
-		}
-		activities = append(activities, activity)
-	}
-	if err := rows.Err(); err != nil {
-		ErrorHandler(w, "Unable to read activity", 500)
-		return
-	}
-	rows.Close()
-	status, err := database.GetPromotionStatus(db, userID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching promotion status", http.StatusInternalServerError)
-		return
-	}
-	stat := true
-	if status == "pending" {
-		stat = false
-	}
-
-	tmpl, err := parsePage("readnotifications.html")
-	if err != nil {
-		log.Println("Error loading template:", err)
-		ErrorHandler(w, "Failed to load template", http.StatusInternalServerError)
-		return
-	}
-
-	// Передаем данные в шаблон
-	data := map[string]interface{}{
-		"Activities": activities,
-		"Username":   username,
-		"Moder":      Moders,
-		"Admin":      admin,
-		"Stat":       stat,
-	}
-
-	err = executeTemplate(w, tmpl, data)
-	if err != nil {
-		ErrorHandler(w, "Failed to render template", http.StatusInternalServerError)
-		return
-	}
+	http.Redirect(w, r, "/notifications?tab=archive", http.StatusMovedPermanently)
 }

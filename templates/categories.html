@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Categories</title>
-<link rel="stylesheet" href="/static/app.css?v=5"><script src="/static/app.js?v=5" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=6"><script src="/static/app.js?v=6" defer></script></head>
 <body class="page-categories">
 {{template "site-header" .}}
 <main>
@@ -28,10 +28,10 @@
           <div class="category-actions">
             <form method="post" action="/categories?action=edit&id={{.ID}}">
               <input type="text" name="name" aria-label="New category name" placeholder="New name" required>
-              <button type="submit" class="edit-btn">Edit</button>
+              <button type="submit" class="edit-btn icon-button" aria-label="Rename category" title="Rename"><span class="icon icon-edit" aria-hidden="true"></span></button>
             </form>
             <form method="post" action="/categories?action=delete&id={{.ID}}">
-              <button type="submit" class="delete-btn">Delete</button>
+              <button type="submit" class="delete-btn icon-button" aria-label="Delete category" title="Delete"><span class="icon icon-trash" aria-hidden="true"></span></button>
             </form>
           </div>
         </li>

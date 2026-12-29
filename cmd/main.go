@@ -5,20 +5,21 @@ import (
 	"errors"
 	"forum/database"
 	"forum/handlers"
+	"forum/ratelimit"
 	"forum/serverconfig"
-	"golang.org/x/time/rate"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
 )
 
 type clientLimit struct {
-	limiter *rate.Limiter
+	limiter *ratelimit.Bucket
 	seen    time.Time
 }
 
@@ -48,6 +49,9 @@ func newMux() *http.ServeMux {
 		"/google/login": handlers.GoogleLogin, "/google/callback": handlers.GoogleCallback, "/callback": handlers.GoogleCallback, "/github/login": handlers.GitHubLogin, "/github/callback": handlers.GitHubCallback,
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
 	}
+	if handlers.DevMode() {
+		handlers.DevRoutes(mux)
+	}
 	for path, handler := range routes {
 		mux.Handle(path, RateLimitMiddleware(handler))
 	}
@@ -70,11 +74,20 @@ func run(ctx context.Context) error {
 	if _, err = db.Exec("INSERT OR IGNORE INTO categories(name) VALUES('General'),('Technology')"); err != nil {
 		return err
 	}
+	if handlers.DevMode() {
+		created, err := database.EnsureDevAdmin(db, filepath.Join(".local", "dev-admin.txt"))
+		if err != nil {
+			return err
+		}
+		if created {
+			log.Printf("Dev mode: created a local administrator, credentials in .local/dev-admin.txt")
+		}
+	}
 	if err = serverconfig.DailyBackup(db); err != nil {
 		return err
 	}
 	app := &handlers.App{DB: db}
-	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(app.Handler(handlers.ProtectRequests(newMux()))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
+	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.ProtectRequests(newMux())))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
 	errorsCh := make(chan error, 1)
 	go func() {
 		log.Printf("Forum listening on %s", os.Getenv("PUBLIC_BASE_URL"))
@@ -131,7 +144,7 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 				handlers.ErrorHandler(w, "Too many requests", 429)
 				return
 			}
-			entry = clientLimit{limiter: rate.NewLimiter(rate.Every(500*time.Millisecond), 30)}
+			entry = clientLimit{limiter: ratelimit.NewBucket(500*time.Millisecond, 30)}
 		}
 		entry.seen = now
 		clientLimits.entries[host] = entry

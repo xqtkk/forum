@@ -105,6 +105,7 @@ func GetUserActivity(w http.ResponseWriter, r *http.Request) {
 	data := map[string]interface{}{
 		"Activities": activities,
 		"Username":   username,
+		"Avatar":     sessionUser.AvatarPath,
 		"Moder":      Moders,
 		"Admin":      admin,
 		"Stat":       stat,

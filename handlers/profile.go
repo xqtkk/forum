@@ -3,6 +3,7 @@ package handlers
 import (
 	"forum/database"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -64,6 +65,38 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "You can edit only your own profile", 403)
 			return
 		}
+		if action := r.URL.Query().Get("action"); action == "avatar" || action == "remove-avatar" {
+			newPath := ""
+			if action == "avatar" {
+				r.Body = http.MaxBytesReader(w, r.Body, maxAvatarSize+(1<<20))
+				if err = r.ParseMultipartForm(1 << 20); err != nil {
+					ErrorHandler(w, "Avatar must be at most 5 MB", 413)
+					return
+				}
+				newPath, err = saveUploadedImage(r, "avatar", maxAvatarSize, "Avatar must be at most 5 MB")
+				if err != nil {
+					ErrorHandler(w, err.Error(), 422)
+					return
+				}
+				if newPath == "" {
+					ErrorHandler(w, "Choose an image", 422)
+					return
+				}
+			}
+			old, err := database.SetAvatar(db, viewer.ID, newPath)
+			if err != nil {
+				if newPath != "" {
+					_ = os.Remove(newPath)
+				}
+				ErrorHandler(w, "Unable to update avatar", 500)
+				return
+			}
+			if strings.HasPrefix(old, "uploads/") && !strings.Contains(old, "..") {
+				_ = os.Remove(old)
+			}
+			http.Redirect(w, r, "/profile?id="+strconv.Itoa(target)+"&notice=avatar", 303)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
 		if err = r.ParseForm(); err != nil {
 			ErrorHandler(w, "Invalid form", 400)
@@ -108,7 +141,7 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Unable to load comments", 500)
 		return
 	}
-	data := map[string]interface{}{"Username": viewer.Initial, "Profile": profile, "Own": own, "LoggedIn": loggedIn, "Moder": role == "moderator", "Admin": role == "admin", "Posts": posts, "Comments": comments, "Tab": tab, "GoogleEnabled": oauthConfigured("google"), "GitHubEnabled": oauthConfigured("github")}
+	data := map[string]interface{}{"Username": viewer.Initial, "Avatar": viewer.AvatarPath, "Profile": profile, "Own": own, "LoggedIn": loggedIn, "Moder": role == "moderator", "Admin": role == "admin", "Posts": posts, "Comments": comments, "Tab": tab, "GoogleEnabled": oauthConfigured("google"), "GitHubEnabled": oauthConfigured("github")}
 	total := profile.PostCount
 	if tab == "comments" {
 		total = profile.CommentCount
@@ -137,7 +170,7 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 			data["Connected"+strings.ToUpper(provider[:1])+provider[1:]] = true
 		}
 		rows.Close()
-		data["Notice"] = map[string]string{"linked": "Provider connected successfully.", "verification": "Verification email requested. Check your inbox.", "password": "Password updated."}[r.URL.Query().Get("notice")]
+		data["Notice"] = map[string]string{"linked": "Provider connected successfully.", "verification": "Verification email requested. Check your inbox.", "password": "Password updated.", "avatar": "Avatar updated."}[r.URL.Query().Get("notice")]
 	}
 	tmpl, err := parsePage("profile.html")
 	if err != nil {

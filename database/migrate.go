@@ -124,10 +124,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 4 {
+	if version > 7 {
 		return fmt.Errorf("database schema %d is newer than this application", version)
 	}
-	if version == 4 {
+	if version == 7 {
 		return CheckIntegrity(db)
 	}
 	conn, err := db.Conn(context.Background())
@@ -260,6 +260,26 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
+	if version < 5 {
+		if _, err = tx.Exec("ALTER TABLE users ADD COLUMN avatar_path TEXT NOT NULL DEFAULT ''"); err != nil {
+			return fmt.Errorf("migration: %w", err)
+		}
+	}
+	if version < 6 {
+		for _, q := range []string{
+			"ALTER TABLE comments ADD COLUMN parent_id INTEGER REFERENCES comments(id) ON DELETE CASCADE",
+			"CREATE INDEX comments_parent ON comments(parent_id)",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
+	if version < 7 {
+		if _, err = tx.Exec("ALTER TABLE comments ADD COLUMN reply_to_id INTEGER REFERENCES comments(id) ON DELETE SET NULL"); err != nil {
+			return fmt.Errorf("migration: %w", err)
+		}
+	}
 	rows, err := tx.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -269,7 +289,7 @@ func migrate(db *sql.DB) error {
 	if invalid {
 		return fmt.Errorf("foreign key validation failed; migration rolled back")
 	}
-	if _, err = tx.Exec("PRAGMA user_version=4"); err != nil {
+	if _, err = tx.Exec("PRAGMA user_version=7"); err != nil {
 		return err
 	}
 	return tx.Commit()

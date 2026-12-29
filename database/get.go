@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html/template"
 	"log"
+	"strings"
 )
 
 type Comment struct {
@@ -12,11 +14,21 @@ type Comment struct {
 	PostID       int
 	UserID       int
 	Author       string
+	AuthorAvatar string
 	Content      string
 	CreatedAt    string
 	LikeCount    int
 	DislikeCount int
 	Reaction     string
+	ParentID     int
+	ReplyToID    int
+	Replies      []Comment
+	// Quote of the reply this one answers (set only for a reply to a reply).
+	QuoteID     int
+	QuoteAuthor string
+	QuoteText   string
+	// ContentHTML is Content with @mentions linked; filled in by the handler.
+	ContentHTML template.HTML
 }
 
 type Post struct {
@@ -25,6 +37,7 @@ type Post struct {
 	Content      string
 	AuthorID     int
 	Author       string
+	AuthorAvatar string
 	Category     string
 	CategoryIDs  []int
 	LikeCount    int
@@ -67,7 +80,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			p.disliked AS dislike_count, 
 			COALESCE(p.image_path, '') AS image,
 			p.author_id,
-			COALESCE((SELECT reaction_type FROM post_reactions WHERE post_id=p.id AND user_id=?), '') AS reaction
+			COALESCE((SELECT reaction_type FROM post_reactions WHERE post_id=p.id AND user_id=?), '') AS reaction,
+			COALESCE(u.avatar_path, '')
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id 
 		WHERE p.id = ?`
@@ -76,7 +90,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	row := db.QueryRow(query, userID, postID)
 
 	// Проверяем ошибку при сканировании
-	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction)
+	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return post, fmt.Errorf("post with ID %d not found", postID)
@@ -111,10 +125,14 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			c.liked AS like_count, 
 			c.disliked AS dislike_count, 
 		 COALESCE((SELECT reaction_type FROM comment_reactions WHERE comment_id=c.id AND user_id=?), ''),
-		 u.username AS author
+		 u.username AS author,
+		 COALESCE(u.avatar_path, ''),
+		 COALESCE(c.parent_id, 0),
+		 COALESCE(c.reply_to_id, 0)
 		FROM comments c
 		LEFT JOIN users u ON c.user_id = u.id
-		WHERE c.post_id = ?`
+		WHERE c.post_id = ?
+		ORDER BY c.created_at, c.id`
 
 	rows, err := db.Query(commentsQuery, userID, postID)
 	if err != nil {
@@ -124,15 +142,17 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	defer rows.Close()
 
 	// Заполняем список комментариев
+	var all []Comment
 	for rows.Next() {
 		var comment Comment
-		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author)
+		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID)
 		if err != nil {
 			log.Printf("skipping comment due to error: %v", err) // Логируем ошибку, но не прерываем выполнение
 			continue
 		}
-		post.Comments = append(post.Comments, comment)
+		all = append(all, comment)
 	}
+	post.Comments = threadComments(all)
 
 	if err := rows.Err(); err != nil {
 		log.Printf("Error iterating comments: %v", err)
@@ -147,7 +167,7 @@ func GetPostsPage(db *sql.DB, categoryID *int, page int) ([]Post, error) {
 	return getPosts(db, categoryID, 20, (page-1)*20)
 }
 func getPosts(db *sql.DB, categoryID *int, limit, offset int) ([]Post, error) {
-	query := `SELECT p.id,p.title,p.content,COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),''),COALESCE(u.username,'Unknown'),p.liked,p.disliked,p.author_id,COALESCE(p.image_path,'') FROM posts p LEFT JOIN users u ON p.author_id=u.id`
+	query := `SELECT p.id,p.title,p.content,COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),''),COALESCE(u.username,'Unknown'),p.liked,p.disliked,p.author_id,COALESCE(p.image_path,''),COALESCE(u.avatar_path,'') FROM posts p LEFT JOIN users u ON p.author_id=u.id`
 	var args []interface{}
 	if categoryID != nil {
 		query += " WHERE EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id AND pc.category_id=?) OR (NOT EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id) AND p.category_id=?)"
@@ -166,7 +186,7 @@ func getPosts(db *sql.DB, categoryID *int, limit, offset int) ([]Post, error) {
 	var posts []Post
 	for rows.Next() {
 		var post Post
-		if err = rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.Author, &post.LikeCount, &post.DislikeCount, &post.AuthorID, &post.ImagePath); err != nil {
+		if err = rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.Author, &post.LikeCount, &post.DislikeCount, &post.AuthorID, &post.ImagePath, &post.AuthorAvatar); err != nil {
 			return nil, err
 		}
 		posts = append(posts, post)
@@ -301,4 +321,59 @@ func GetUserIDByCommentID(db *sql.DB, commentID int) (userID int, err error) {
 	}
 
 	return
+}
+
+func firstLetter(name string) string {
+	for _, r := range name {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
+}
+
+// AuthorInitial is shown when the author has no avatar.
+func (p Post) AuthorInitial() string { return firstLetter(p.Author) }
+
+// AuthorInitial is shown when the author has no avatar.
+func (c Comment) AuthorInitial() string { return firstLetter(c.Author) }
+
+// threadComments puts replies under their top-level comment, keeping order.
+func threadComments(all []Comment) []Comment {
+	byID := map[int]Comment{}
+	for _, c := range all {
+		byID[c.ID] = c
+	}
+	for i, c := range all {
+		// Quote only when answering another reply; a direct reply sits under its comment anyway.
+		if c.ReplyToID != 0 && c.ReplyToID != c.ParentID {
+			if q, ok := byID[c.ReplyToID]; ok {
+				all[i].QuoteID, all[i].QuoteAuthor, all[i].QuoteText = q.ID, q.Author, snippet(q.Content, 160)
+			}
+		}
+	}
+	index := map[int]int{}
+	var roots []Comment
+	for _, c := range all {
+		if c.ParentID == 0 {
+			index[c.ID] = len(roots)
+			roots = append(roots, c)
+		}
+	}
+	for _, c := range all {
+		if c.ParentID == 0 {
+			continue
+		}
+		if i, ok := index[c.ParentID]; ok {
+			roots[i].Replies = append(roots[i].Replies, c)
+		}
+	}
+	return roots
+}
+
+func snippet(text string, max int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	r := []rune(text)
+	if len(r) <= max {
+		return text
+	}
+	return strings.TrimSpace(string(r[:max])) + "…"
 }

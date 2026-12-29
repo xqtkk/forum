@@ -111,6 +111,7 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 		"LoggedIn":         loggedIn,
 		"ID":               UserID,
 		"Username":         username,
+		"Avatar":           sessionUser.AvatarPath,
 		"Posts":            posts,
 		"Categories":       categories,
 		"Moder":            Moders,

@@ -24,7 +24,7 @@ if(notificationBadge){
 }
 document.querySelectorAll('form').forEach(form => {
  if (new URL(form.action).searchParams.get('action') === 'delete') {
-  form.dataset.confirm = 'Delete this item? This cannot be undone.';
+  if (!form.dataset.confirm) form.dataset.confirm = 'Delete this item? This cannot be undone.';
  }
 });
 
@@ -47,7 +47,7 @@ document.querySelectorAll('[data-reactions] form').forEach(form => {
    const response = await fetch(form.action,{method:'POST',body:new URLSearchParams(new FormData(form)),headers:{Accept:'application/json'},credentials:'same-origin'});
    if (!response.ok) throw new Error(response.status===429?'Please wait before reacting again.':response.status===401?'Your session expired. Sign in again to react.':'Unable to save reaction. Please retry.');
    const state = await response.json();
-   buttons.forEach(button=>{const kind=new URL(button.form.action).searchParams.get('action');button.textContent=(kind==='like'?'Like (':'Dislike (')+(kind==='like'?state.likes:state.dislikes)+')';button.setAttribute('aria-pressed',String(state.reaction===kind));});
+   buttons.forEach(button=>{const kind=new URL(button.form.action).searchParams.get('action');const count=kind==='like'?state.likes:state.dislikes;const slot=button.querySelector('[data-reaction-count]');if(slot){slot.textContent=count;}else{button.textContent=(kind==='like'?'Like (':'Dislike (')+count+')';}button.setAttribute('aria-pressed',String(state.reaction===kind));});
   } catch(error) {status.textContent=error.message;}
   finally {delete group.dataset.pending;buttons.forEach(button=>button.disabled=false);}
  });
@@ -88,3 +88,5 @@ if(location.pathname==='/profile'){
  document.querySelectorAll('.profile-tabs a').forEach(link=>link.addEventListener('click',()=>{try{sessionStorage.setItem(profileTabScrollKey,String(window.scrollY));}catch{}}));
 }
 document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{if(!event.defaultPrevented&&form.method.toLowerCase()==='post'){try{sessionStorage.setItem(scrollKey,String(window.scrollY));}catch{}}}));
+document.querySelectorAll('[data-avatar-input]').forEach(input=>input.addEventListener('change',()=>{if(input.files&&input.files.length){const f=input.files[0];if(f.size>5*1024*1024){alert('Avatar must be at most 5 MB');input.value='';return;}input.form.submit();}}));
+document.querySelectorAll('.reply-editor').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const t=d.querySelector('textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length);}}));

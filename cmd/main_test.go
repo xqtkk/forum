@@ -25,7 +25,7 @@ func TestAllAuthenticatedGetRoutesRenderThroughRealMux(t *testing.T) {
 	}
 	app := &handlers.App{DB: db}
 	mux := app.Handler(handlers.ProtectRequests(newMux()))
-	for _, path := range []string{"/", "/register", "/login", "/notifications", "/notifications/read", "/profile", "/profile?id=1&tab=comments", "/post?id=1", "/create-post", "/edit-post?id=1", "/my-posts", "/liked-posts", "/activity-page", "/reports", "/categories", "/users", "/requests", "/gomoder", "/forgot-password", "/reset-password", "/verify-email"} {
+	for _, path := range []string{"/", "/register", "/login", "/notifications", "/profile", "/profile?id=1&tab=comments", "/post?id=1", "/create-post", "/edit-post?id=1", "/my-posts", "/liked-posts", "/activity-page", "/reports", "/categories", "/users", "/requests", "/gomoder", "/forgot-password", "/reset-password", "/verify-email"} {
 		t.Run(path, func(t *testing.T) {
 			r := httptest.NewRequest("GET", "https://localhost:4000"+path, nil)
 			r.Header.Set("Cookie", "session_id=test-session")

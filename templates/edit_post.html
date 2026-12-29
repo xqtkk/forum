@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Post</title> <!-- Используем тот же CSS, что и для create_post -->
-<link rel="stylesheet" href="/static/app.css?v=5"><script src="/static/app.js?v=5" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=6"><script src="/static/app.js?v=6" defer></script></head>
 <body class="page-edit-post">
     {{template "site-header" .}}
     <main>
@@ -18,10 +18,9 @@
                 <input type="text" id="title" name="title" maxlength="200" class="form-input" value="{{.Post.Title}}" required>
                 <label for="content" class="form-label">Post Content:</label>
                 <textarea id="content" name="content" maxlength="20000" class="form-textarea" required>{{.Post.Content}}</textarea>
-                <fieldset class="form-fieldset">
-                    <legend class="form-label">Categories (choose any)</legend>
+                <fieldset class="category-chips" aria-label="Categories">
                     {{range .Category}}
-                    <label class="category-choice"><input type="checkbox" name="category_ids" value="{{.ID}}" {{if $.Post.HasCategory .ID}}checked{{end}}> {{.Name}}</label>
+                    <label class="category-chip"><input type="checkbox" name="category_ids" value="{{.ID}}" {{if $.Post.HasCategory .ID}}checked{{end}}><span>{{.Name}}</span></label>
                     {{end}}
                 </fieldset>
                 <label for="image" class="form-label">Upload Image:</label>

@@ -6,6 +6,7 @@ import (
 	"forum/database"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -59,7 +60,9 @@ func RequestLog(next http.Handler) http.Handler {
 					http.Error(out, "Internal server error", 500)
 				}
 			}
-			log.Printf("request method=%s path=%s status=%d elapsed=%s", r.Method, r.URL.Path, out.status, time.Since(started))
+			if !strings.HasPrefix(r.URL.Path, "/__dev/") {
+				log.Printf("request method=%s path=%s status=%d elapsed=%s", r.Method, r.URL.Path, out.status, time.Since(started))
+			}
 		}()
 		next.ServeHTTP(out, r)
 	})

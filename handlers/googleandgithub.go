@@ -2,13 +2,14 @@ package handlers
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/google"
 	"io"
 	"net/http"
 	"net/url"
@@ -26,10 +27,18 @@ func oauthConfigured(provider string) bool {
 	return strings.TrimSpace(os.Getenv(prefix+"_CLIENT_ID")) != "" && strings.TrimSpace(os.Getenv(prefix+"_CLIENT_SECRET")) != ""
 }
 
-func oauthConfig(provider string) (oauth2.Config, error) {
+// oauthSettings is what one provider needs for the authorization-code flow
+// with PKCE (RFC 6749 + RFC 7636), implemented with net/http only.
+type oauthSettings struct {
+	ClientID, ClientSecret, RedirectURL string
+	AuthURL, TokenURL                   string
+	Scopes                              []string
+}
+
+func oauthConfig(provider string) (oauthSettings, error) {
 	prefix := strings.ToUpper(provider)
 	if !oauthConfigured(provider) {
-		return oauth2.Config{}, fmt.Errorf("%s sign-in is not configured yet. Use email registration or ask the site owner to configure OAuth.", prefix)
+		return oauthSettings{}, fmt.Errorf("%s sign-in is not configured yet. Use email registration or ask the site owner to configure OAuth.", prefix)
 	}
 	base := strings.TrimRight(os.Getenv("PUBLIC_BASE_URL"), "/")
 	if base == "" {
@@ -37,23 +46,94 @@ func oauthConfig(provider string) (oauth2.Config, error) {
 	}
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" {
-		return oauth2.Config{}, errors.New("Invalid PUBLIC_BASE_URL configuration")
+		return oauthSettings{}, errors.New("Invalid PUBLIC_BASE_URL configuration")
 	}
 	if u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
-		return oauth2.Config{}, errors.New("OAuth requires HTTPS except on localhost")
+		return oauthSettings{}, errors.New("OAuth requires HTTPS except on localhost")
 	}
-	cfg := oauth2.Config{ClientID: os.Getenv(prefix + "_CLIENT_ID"), ClientSecret: os.Getenv(prefix + "_CLIENT_SECRET"), RedirectURL: base + "/" + provider + "/callback"}
+	cfg := oauthSettings{ClientID: os.Getenv(prefix + "_CLIENT_ID"), ClientSecret: os.Getenv(prefix + "_CLIENT_SECRET"), RedirectURL: base + "/" + provider + "/callback"}
 	switch provider {
 	case "google":
-		cfg.Endpoint = google.Endpoint
+		cfg.AuthURL, cfg.TokenURL = "https://accounts.google.com/o/oauth2/auth", "https://oauth2.googleapis.com/token"
 		cfg.Scopes = []string{"openid", "profile", "email"}
 	case "github":
-		cfg.Endpoint = oauth2.Endpoint{AuthURL: "https://github.com/login/oauth/authorize", TokenURL: "https://github.com/login/oauth/access_token", AuthStyle: oauth2.AuthStyleInParams}
+		cfg.AuthURL, cfg.TokenURL = "https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token"
 		cfg.Scopes = []string{"read:user", "user:email"}
 	default:
-		return oauth2.Config{}, errors.New("Unknown identity provider")
+		return oauthSettings{}, errors.New("Unknown identity provider")
 	}
 	return cfg, nil
+}
+
+// pkceVerifier returns a random code verifier (43 URL-safe characters).
+func pkceVerifier() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func pkceChallenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// authCodeURL is the provider page the user is sent to.
+func (c oauthSettings) authCodeURL(state, verifier string) string {
+	q := url.Values{
+		"response_type":         {"code"},
+		"client_id":             {c.ClientID},
+		"redirect_uri":          {c.RedirectURL},
+		"scope":                 {strings.Join(c.Scopes, " ")},
+		"state":                 {state},
+		"code_challenge":        {pkceChallenge(verifier)},
+		"code_challenge_method": {"S256"},
+	}
+	sep := "?"
+	if strings.Contains(c.AuthURL, "?") {
+		sep = "&"
+	}
+	return c.AuthURL + sep + q.Encode()
+}
+
+// exchange trades the authorization code for an access token.
+func (c oauthSettings) exchange(ctx context.Context, client *http.Client, code, verifier string) (string, error) {
+	form := url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"redirect_uri":  {c.RedirectURL},
+		"client_id":     {c.ClientID},
+		"client_secret": {c.ClientSecret},
+		"code_verifier": {verifier},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.TokenURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var token struct {
+		AccessToken string `json:"access_token"`
+		TokenType   string `json:"token_type"`
+		Error       string `json:"error"`
+	}
+	if err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&token); err != nil {
+		return "", fmt.Errorf("token response: %w", err)
+	}
+	// GitHub reports errors with HTTP 200 and an "error" field.
+	if resp.StatusCode != http.StatusOK || token.Error != "" || token.AccessToken == "" {
+		return "", fmt.Errorf("token exchange failed: HTTP %d %s", resp.StatusCode, token.Error)
+	}
+	if token.TokenType != "" && !strings.EqualFold(token.TokenType, "bearer") {
+		return "", fmt.Errorf("unsupported token type %q", token.TokenType)
+	}
+	return token.AccessToken, nil
 }
 
 func GoogleLogin(w http.ResponseWriter, r *http.Request)    { beginOAuth(w, r, "google") }
@@ -102,7 +182,7 @@ func beginOAuthFlow(w http.ResponseWriter, r *http.Request, provider string, use
 		return
 	}
 	defer release()
-	state, verifier := randomToken(), oauth2.GenerateVerifier()
+	state, verifier := randomToken(), pkceVerifier()
 	var linkID interface{}
 	sessionHash := ""
 	if userID > 0 {
@@ -115,7 +195,7 @@ func beginOAuthFlow(w http.ResponseWriter, r *http.Request, provider string, use
 	}
 	http.SetCookie(w, oauthCookie(r, provider, state, 600))
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), 302)
+	http.Redirect(w, r, cfg.authCodeURL(state, verifier), 302)
 }
 
 func finishOAuth(w http.ResponseWriter, r *http.Request, provider string) {
@@ -173,14 +253,12 @@ func finishOAuth(w http.ResponseWriter, r *http.Request, provider string) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	ctx = context.WithValue(ctx, oauth2.HTTPClient, oauthHTTPClient)
-	token, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	token, err := cfg.exchange(ctx, oauthHTTPClient, code, verifier)
 	if err != nil {
 		renderAuth(w, "login.html", 502, authForm{Check: "Unable to complete provider sign-in. Please retry or use email sign-in."})
 		return
 	}
-	client := cfg.Client(ctx, token)
-	identity, err := fetchIdentity(ctx, client, provider)
+	identity, err := fetchIdentity(ctx, oauthHTTPClient, token, provider)
 	if err != nil {
 		renderAuth(w, "login.html", 502, authForm{Check: err.Error()})
 		return
@@ -214,12 +292,13 @@ func finishOAuth(w http.ResponseWriter, r *http.Request, provider string) {
 
 type providerIdentity struct{ Provider, Subject, Email, Name string }
 
-func getProviderJSON(ctx context.Context, client *http.Client, endpoint string, target interface{}) error {
+func getProviderJSON(ctx context.Context, client *http.Client, token, endpoint string, target interface{}) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("User-Agent", "Forum")
 	resp, err := client.Do(req)
 	if err != nil {
@@ -232,14 +311,14 @@ func getProviderJSON(ctx context.Context, client *http.Client, endpoint string, 
 	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(target)
 }
 
-func fetchIdentity(ctx context.Context, client *http.Client, provider string) (providerIdentity, error) {
+func fetchIdentity(ctx context.Context, client *http.Client, token, provider string) (providerIdentity, error) {
 	result := providerIdentity{Provider: provider}
 	if provider == "google" {
 		var info struct {
 			Sub, Email, Name string
 			Verified         bool `json:"email_verified"`
 		}
-		if err := getProviderJSON(ctx, client, "https://www.googleapis.com/oauth2/v3/userinfo", &info); err != nil {
+		if err := getProviderJSON(ctx, client, token, "https://www.googleapis.com/oauth2/v3/userinfo", &info); err != nil {
 			return result, errors.New("Unable to fetch your Google profile. Please try again.")
 		}
 		if info.Sub == "" || info.Email == "" || !info.Verified {
@@ -253,7 +332,7 @@ func fetchIdentity(ctx context.Context, client *http.Client, provider string) (p
 			ID    int64
 			Login string
 		}
-		if err := getProviderJSON(ctx, client, "https://api.github.com/user", &info); err != nil {
+		if err := getProviderJSON(ctx, client, token, "https://api.github.com/user", &info); err != nil {
 			return result, errors.New("Unable to fetch your GitHub profile. Please try again.")
 		}
 		if info.ID == 0 {
@@ -263,7 +342,7 @@ func fetchIdentity(ctx context.Context, client *http.Client, provider string) (p
 			Email             string
 			Primary, Verified bool
 		}
-		if err := getProviderJSON(ctx, client, "https://api.github.com/user/emails", &emails); err != nil {
+		if err := getProviderJSON(ctx, client, token, "https://api.github.com/user/emails", &emails); err != nil {
 			return result, errors.New("Unable to read your GitHub email. Please grant email access and retry.")
 		}
 		for _, email := range emails {

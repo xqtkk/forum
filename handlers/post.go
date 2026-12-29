@@ -80,6 +80,10 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Получаем комментарии для поста
 	comments := post.Comments
+	if err := linkMentions(db, comments); err != nil {
+		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
+		return
+	}
 
 	// Проверяем, является ли текущий пользователь автором поста
 	creator := post.AuthorID == UserID
@@ -114,6 +118,9 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("action") == "delete" {
 			target = "/"
 		}
+		if parent, _ := strconv.Atoi(r.URL.Query().Get("parent")); parent > 0 && r.URL.Query().Get("action") == "comment" {
+			target += "#comment-" + strconv.Itoa(parent)
+		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
@@ -136,6 +143,7 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		"LoggedIn":      loggedIn,
 		"Creator":       creator,
 		"Username":      username,
+		"Avatar":        sessionUser.AvatarPath,
 		"Post":          post,
 		"Comments":      comments,
 		"SessionUserID": UserID,
@@ -179,12 +187,19 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			ErrorHandler(w, "Comment text is required", http.StatusBadRequest)
 			return errors.New("invalid action or content")
 		}
-		if err := database.AddComment(db, postID, userID, commentText); err != nil {
+		var err error
+		if parent, _ := strconv.Atoi(r.URL.Query().Get("parent")); parent > 0 {
+			err = database.AddReply(db, postID, userID, parent, commentText)
+		} else {
+			err = database.AddComment(db, postID, userID, commentText)
+		}
+		if err != nil {
 			ErrorHandler(w, "Error adding comment", http.StatusInternalServerError)
 			return err
 		}
 	case "report":
-		if !moders {
+		// Reports go from moderators to administrators, so only moderators report.
+		if role, err := GetUserRole(db, userID); err != nil || role != "moderator" {
 			ErrorHandler(w, "Only moderators can report posts", http.StatusForbidden)
 			return errors.New("forbidden")
 		}
@@ -259,7 +274,9 @@ func CommentHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Unable to check permissions", 500)
 			return
 		}
-		if owner != UserID && (action == "update" || (role != "moderator" && role != "admin")) {
+		// Authors edit and delete their own comments. Of the staff roles only
+		// administrators delete other people's comments; moderators handle posts.
+		if owner != UserID && (action == "update" || role != "admin") {
 			ErrorHandler(w, "You cannot change this comment", 403)
 			return
 		}

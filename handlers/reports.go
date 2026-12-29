@@ -143,6 +143,7 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 
 	data := map[string]interface{}{
 		"Username": Username,
+		"Avatar":   sessionUser.AvatarPath,
 		"Reports":  reports,
 		"Admin":    true,
 	}

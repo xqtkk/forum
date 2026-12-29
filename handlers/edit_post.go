@@ -44,13 +44,10 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Post not found", 404)
 		return
 	}
-	role, err := GetUserRole(authDB, UserID)
-	if err != nil {
-		ErrorHandler(w, "Unable to check permissions", 500)
-		return
-	}
-	if ownerID != UserID && role != "admin" && role != "moderator" {
-		ErrorHandler(w, "You cannot edit this post", 403)
+	// Only the author may edit a post. Moderators and administrators can
+	// delete or report posts, but not change what someone else wrote.
+	if ownerID != UserID {
+		ErrorHandler(w, "You can edit only your own posts", 403)
 		return
 	}
 
@@ -110,6 +107,7 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 
 		data := map[string]interface{}{
 			"Username": username,
+			"Avatar":   sessionUser.AvatarPath,
 			"Moders":   Moders,
 			"UserId":   loggedInUserID,
 			"Admin":    admin,

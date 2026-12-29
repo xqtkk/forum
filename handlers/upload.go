@@ -17,8 +17,14 @@ const (
 	maxPostBodySize  = maxPostImageSize + (1 << 20)
 )
 
+const maxAvatarSize = 5 << 20
+
 func savePostImage(r *http.Request) (string, error) {
-	file, header, err := r.FormFile("image")
+	return saveUploadedImage(r, "image", maxPostImageSize, "Image must be at most 20 MB")
+}
+
+func saveUploadedImage(r *http.Request, field string, maxSize int64, tooBig string) (string, error) {
+	file, header, err := r.FormFile(field)
 	if err == http.ErrMissingFile {
 		return "", nil
 	}
@@ -26,8 +32,8 @@ func savePostImage(r *http.Request) (string, error) {
 		return "", errors.New("Unable to read image")
 	}
 	defer file.Close()
-	if header.Size > maxPostImageSize {
-		return "", errors.New("Image must be at most 20 MB")
+	if header.Size > maxSize {
+		return "", errors.New(tooBig)
 	}
 	config, format, err := image.DecodeConfig(file)
 	if err != nil || config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > 40000000 {
@@ -48,7 +54,7 @@ func savePostImage(r *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, copyErr := io.Copy(output, io.LimitReader(file, maxPostImageSize+1))
+	_, copyErr := io.Copy(output, io.LimitReader(file, maxSize+1))
 	closeErr := output.Close()
 	if copyErr != nil || closeErr != nil {
 		_ = os.Remove(name)

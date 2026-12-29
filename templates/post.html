@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>View Post</title>
-<link rel="stylesheet" href="/static/app.css?v=5"><script src="/static/app.js?v=5" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=6"><script src="/static/app.js?v=6" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
@@ -15,24 +15,24 @@
             <img src="/{{.Post.ImagePath}}" alt="Post Image" class="post-image">
             {{end}}      
             <p class="post-meta">Category: <span class="post-category">{{.Post.Category}}</span></p>
-            <p class="post-meta">Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a></p>
+            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a></p>
             {{if .LoggedIn}}
             <div class="post-actions">
                 <div class="actions-left" data-reactions>
                     <form method="post" action="/post?action=like&id={{.Post.ID}}">
-                        <button type="submit" class="like-button" aria-pressed="{{eq .Post.Reaction "like"}}">Like ({{.Post.LikeCount}})</button>
+                        <button type="submit" class="like-button" aria-pressed="{{eq .Post.Reaction "like"}}" aria-label="Like" title="Like"><span class="icon icon-like" aria-hidden="true"></span><span data-reaction-count>{{.Post.LikeCount}}</span></button>
                     </form>
                     <form method="post" action="/post?action=dislike&id={{.Post.ID}}">
-                        <button type="submit" class="dislike-button" aria-pressed="{{eq .Post.Reaction "dislike"}}">Dislike ({{.Post.DislikeCount}})</button>
+                        <button type="submit" class="dislike-button" aria-pressed="{{eq .Post.Reaction "dislike"}}" aria-label="Dislike" title="Dislike"><span class="icon icon-dislike" aria-hidden="true"></span><span data-reaction-count>{{.Post.DislikeCount}}</span></button>
                     </form>
                 </div>
                 {{if or .Creator .Moder}}
                 <div class="actions-right">
-                    <a href="/edit-post?id={{.Post.ID}}" class="edit-button">Edit</a>
+                    {{if .Creator}}<a href="/edit-post?id={{.Post.ID}}" class="edit-button icon-button" aria-label="Edit post" title="Edit"><span class="icon icon-edit" aria-hidden="true"></span></a>{{end}}
                     <form method="post" action="/post?action=delete&id={{.Post.ID}}">
-                        <button type="submit" class="delete-button">Delete</button>
+                        <button type="submit" class="delete-button icon-button" aria-label="Delete post" title="Delete"><span class="icon icon-trash" aria-hidden="true"></span></button>
                     </form>
-                    {{if .Moder}}
+                    {{if eq .UserRole "moderator"}}
                     <form method="post" action="/post?action=report&id={{.Post.ID}}">
                         <button type="submit" class="report-button">Report</button>
                     </form>
@@ -43,7 +43,7 @@
             {{else}}
             <div class="post-actions">
                 <div class="actions-left">
-                    <a class="button quiet" href="/login">Like ({{.Post.LikeCount}})</a><a class="button quiet" href="/login">Dislike ({{.Post.DislikeCount}})</a>
+                    <a class="button quiet like-button" href="/login" aria-label="Sign in to like" title="Sign in to like"><span class="icon icon-like" aria-hidden="true"></span><span data-reaction-count>{{.Post.LikeCount}}</span></a><a class="button quiet dislike-button" href="/login" aria-label="Sign in to dislike" title="Sign in to dislike"><span class="icon icon-dislike" aria-hidden="true"></span><span data-reaction-count>{{.Post.DislikeCount}}</span></a>
                 </div>
             </div>
             {{end}}
@@ -55,36 +55,7 @@
             {{if .Post.Comments}}
             <ul class="comments-list">
                 {{range .Comments }}
-                <li class="comment-item" id="comment-{{.ID}}">
-                    <p class="comment-author"><a href="/profile?id={{.UserID}}">{{ .Author }}</a></p>
-                    <p class="comment-content">{{ .Content }}</p>
-                    {{if $.LoggedIn}}
-                    <div class="comment-actions" data-reactions>
-                        <form method="post" action="/comment?id={{.ID}}&action=like">
-                            <button type="submit" class="like-button" aria-pressed="{{eq .Reaction "like"}}">Like ({{ .LikeCount }})</button>
-                        </form> 
-                        <form method="post" action="/comment?id={{.ID}}&action=dislike">
-                            <button type="submit" class="dislike-button" aria-pressed="{{eq .Reaction "dislike"}}">Dislike ({{ .DislikeCount}})</button>
-                        </form>  
-                        {{if eq .UserID $.SessionUserID}}
-                        <details class="comment-editor"><summary class="button quiet small">Update</summary>
-                        <form method="post" action="/comment?id={{.ID}}&action=update" data-confirm="Save changes to this comment?">
-                            <label for="edit-comment-{{.ID}}">Edit your comment</label>
-                            <textarea id="edit-comment-{{.ID}}" name="content" maxlength="5000" required>{{.Content}}</textarea>
-                            <div class="editor-actions"><button type="submit" class="update-button">Confirm update</button><button type="button" data-cancel-editor>Cancel</button></div>
-                        </form></details>
-                        {{end}}
-                        {{if or (eq .UserID $.SessionUserID) (eq $.UserRole "moderator") (eq $.UserRole "admin")}}
-                        <form method="post" action="/comment?id={{.ID}}&action=delete">
-                            <button type="submit" class="delete-button">Delete</button>
-                        </form>
-                        {{end}}
-                    </div>
-                    {{else}}
-                    <p>👍 Like ({{ .LikeCount }})</p>
-                    <p>👎 Dislike ({{ .DislikeCount }})</p>
-                    {{end}}
-                </li>
+                {{template "comment" (dict "C" . "Root" $ "IsReply" false)}}
                 {{ end }}
             </ul>
             {{else}}
@@ -104,3 +75,47 @@
     </main>
 {{template "site-footer" .}}</body>
 </html>
+
+{{define "comment"}}{{$c := .C}}{{$root := .Root}}
+<li class="comment-item{{if .IsReply}} comment-reply{{end}}" id="comment-{{$c.ID}}">
+    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a></p>
+    {{if $c.QuoteID}}<a class="reply-quote" href="#comment-{{$c.QuoteID}}"><span class="icon icon-reply" aria-hidden="true"></span><span class="reply-quote-author">{{$c.QuoteAuthor}}</span><span class="reply-quote-text">{{$c.QuoteText}}</span></a>{{end}}
+    <p class="comment-content">{{ $c.ContentHTML }}</p>
+    {{if $root.LoggedIn}}
+    <div class="comment-actions" data-reactions>
+        <form method="post" action="/comment?id={{$c.ID}}&action=like">
+            <button type="submit" class="like-button" aria-pressed="{{eq $c.Reaction "like"}}" aria-label="Like" title="Like"><span class="icon icon-like" aria-hidden="true"></span><span data-reaction-count>{{ $c.LikeCount }}</span></button>
+        </form>
+        <form method="post" action="/comment?id={{$c.ID}}&action=dislike">
+            <button type="submit" class="dislike-button" aria-pressed="{{eq $c.Reaction "dislike"}}" aria-label="Dislike" title="Dislike"><span class="icon icon-dislike" aria-hidden="true"></span><span data-reaction-count>{{ $c.DislikeCount }}</span></button>
+        </form>
+        <details class="comment-editor reply-editor"><summary class="reply-button" title="Reply"><span class="icon icon-reply" aria-hidden="true"></span>Reply</summary>
+        <form method="post" action="/post?action=comment&id={{$root.Post.ID}}&parent={{$c.ID}}" class="reply-form">
+            <label for="reply-{{$c.ID}}" class="visually-hidden">Reply to {{$c.Author}}</label>
+            <textarea id="reply-{{$c.ID}}" name="content" maxlength="5000" placeholder="Reply to {{$c.Author}}…" required></textarea>
+            <div class="editor-actions"><button type="submit" class="primary">Reply</button><button type="button" data-cancel-editor>Cancel</button></div>
+        </form></details>
+        {{if eq $c.UserID $root.SessionUserID}}
+        <details class="comment-editor"><summary class="edit-button icon-button" aria-label="Edit comment" title="Edit"><span class="icon icon-edit" aria-hidden="true"></span></summary>
+        <form method="post" action="/comment?id={{$c.ID}}&action=update" data-confirm="Save changes to this comment?">
+            <label for="edit-comment-{{$c.ID}}">Edit your comment</label>
+            <textarea id="edit-comment-{{$c.ID}}" name="content" maxlength="5000" required>{{$c.Content}}</textarea>
+            <div class="editor-actions"><button type="submit" class="update-button">Confirm update</button><button type="button" data-cancel-editor>Cancel</button></div>
+        </form></details>
+        {{end}}
+        {{if or (eq $c.UserID $root.SessionUserID) (eq $root.UserRole "admin")}}
+        <form method="post" action="/comment?id={{$c.ID}}&action=delete"{{if $c.Replies}} data-confirm="Delete this comment and its {{len $c.Replies}} replies? This cannot be undone."{{end}}>
+            <button type="submit" class="delete-button icon-button" aria-label="Delete comment" title="Delete"><span class="icon icon-trash" aria-hidden="true"></span></button>
+        </form>
+        {{end}}
+    </div>
+    {{else}}
+    <p class="reaction-counts"><span title="Likes"><span class="icon icon-like" aria-hidden="true"></span>{{ $c.LikeCount }}</span><span title="Dislikes"><span class="icon icon-dislike" aria-hidden="true"></span>{{ $c.DislikeCount }}</span></p>
+    {{end}}
+    {{if $c.Replies}}
+    <ul class="comment-replies">
+        {{range $c.Replies}}{{template "comment" (dict "C" . "Root" $root "IsReply" true)}}{{end}}
+    </ul>
+    {{end}}
+</li>
+{{end}}

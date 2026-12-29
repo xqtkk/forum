@@ -117,6 +117,7 @@ func CategoryHandler(w http.ResponseWriter, r *http.Request) {
 
 	data := map[string]interface{}{
 		"Username":   username,
+		"Avatar":     sessionUser.AvatarPath,
 		"Categories": categories,
 		"Admin":      true,
 	}

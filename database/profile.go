@@ -3,11 +3,13 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 )
 
 type Profile struct {
 	ID                          int
 	Username, Bio, Role, Joined string
+	AvatarPath                  string
 	PostCount, CommentCount     int
 }
 type ProfileComment struct {
@@ -17,7 +19,7 @@ type ProfileComment struct {
 
 func GetProfile(db *sql.DB, id int) (Profile, error) {
 	var p Profile
-	err := db.QueryRow(`SELECT id,username,bio,role,CAST(created_at AS TEXT),(SELECT COUNT(*) FROM posts WHERE author_id=u.id),(SELECT COUNT(*) FROM comments WHERE user_id=u.id) FROM users u WHERE id=?`, id).Scan(&p.ID, &p.Username, &p.Bio, &p.Role, &p.Joined, &p.PostCount, &p.CommentCount)
+	err := db.QueryRow(`SELECT id,username,bio,role,avatar_path,CAST(created_at AS TEXT),(SELECT COUNT(*) FROM posts WHERE author_id=u.id),(SELECT COUNT(*) FROM comments WHERE user_id=u.id) FROM users u WHERE id=?`, id).Scan(&p.ID, &p.Username, &p.Bio, &p.Role, &p.AvatarPath, &p.Joined, &p.PostCount, &p.CommentCount)
 	return p, err
 }
 func ProfilePosts(db *sql.DB, id, page int) ([]Post, error) {
@@ -58,4 +60,22 @@ func UpdateBio(db *sql.DB, id int, bio string) error {
 	}
 	_, err := db.Exec("UPDATE users SET bio=? WHERE id=?", bio, id)
 	return err
+}
+
+// Initial is the first letter of the username, used when there is no avatar.
+func (p Profile) Initial() string {
+	for _, r := range p.Username {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
+}
+
+// SetAvatar stores a new avatar path and returns the previous one.
+func SetAvatar(db *sql.DB, id int, path string) (string, error) {
+	var old string
+	if err := db.QueryRow("SELECT avatar_path FROM users WHERE id=?", id).Scan(&old); err != nil {
+		return "", err
+	}
+	_, err := db.Exec("UPDATE users SET avatar_path=? WHERE id=?", path, id)
+	return old, err
 }

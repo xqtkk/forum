@@ -53,3 +53,74 @@ body:not(.page-home):not(.page-auth)>main{display:flex;flex-direction:column;max
 .notification-item.unread{border-color:#cbd8bc;background:#f5f8f0;box-shadow:inset 3px 0 #6f8d58}
 .notification-item.unread .notification-type::after{content:"NEW";display:inline-block;margin-left:9px;padding:2px 6px;border-radius:4px;background:#e4ecd9;color:var(--accent);font-size:9px;letter-spacing:.7px;vertical-align:middle}
 .comment-item{scroll-margin-top:100px}
+/* Category chips on create/edit post */
+.category-chips{display:flex;flex-wrap:wrap;gap:10px;border:0;padding:0;margin:8px 0 4px}
+.category-chip{position:relative;margin:0!important;cursor:pointer}
+.category-chip input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.category-chip span{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--muted);font-size:13px;font-weight:600;user-select:none;transition:background .15s,color .15s,border-color .15s}
+.category-chip span::before{content:"+";font-weight:700;opacity:.6}
+.category-chip:hover span{border-color:#aebea5;color:var(--ink)}
+.category-chip input:checked+span{background:var(--accent);border-color:var(--accent);color:#fff}
+.category-chip input:checked+span::before{content:"✓";opacity:1}
+.category-chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+/* Avatars */
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.profile-avatar-wrap{display:flex;flex-direction:column;align-items:center;gap:6px;flex-shrink:0}
+.profile-avatar{position:relative;overflow:hidden}
+.profile-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.profile-avatar.editable{cursor:pointer;margin:0}
+.avatar-overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(37,55,46,.55);color:#fff;font:600 12px system-ui,sans-serif;opacity:0;transition:opacity .15s}
+.profile-avatar.editable:hover .avatar-overlay,.profile-avatar.editable:focus-within .avatar-overlay{opacity:1}
+.avatar-form{margin:0}
+.avatar-remove{background:none;border:0;padding:2px 4px;color:var(--muted);font-size:11px;text-decoration:underline;cursor:pointer}
+.avatar-remove:hover{color:var(--danger);background:none}
+/* Author avatars in feed, post and comments */
+.mini-avatar{overflow:hidden;flex-shrink:0;text-decoration:none;font-size:12px;font-weight:700;line-height:1}
+.mini-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.discussion-card .mini-avatar{position:relative;z-index:1}
+.author-line{display:flex;align-items:center;gap:9px}
+.author-line .mini-avatar{width:28px;height:28px}
+/* Own avatar in the header account menu */
+.account-menu summary{overflow:visible}
+.account-avatar{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+/* Like / dislike icons (Zest Interface Icons, MIT, via SVG Repo) */
+.icon{display:inline-block;width:16px;height:16px;flex-shrink:0;background-color:currentColor;-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat;vertical-align:-3px}
+.icon-like{--icon:url("/static/icons/thumbs-up.svg")}
+.icon-dislike{--icon:url("/static/icons/thumbs-down.svg")}
+.like-button,.dislike-button{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.like-button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dislike-button[aria-pressed=true]{background:var(--danger);color:#fff;border-color:var(--danger)}
+.reaction-stat,.reaction-counts span{display:inline-flex;align-items:center;gap:5px}
+.reaction-counts{display:flex;gap:14px;color:var(--muted);font-size:13px}
+/* Edit / delete icons (Zest Interface Icons, MIT, via SVG Repo) */
+.icon-edit{--icon:url("/static/icons/edit.svg")}
+.icon-trash{--icon:url("/static/icons/trash.svg")}
+.icon-button{display:inline-flex!important;align-items:center;justify-content:center;width:34px;height:34px;min-width:34px!important;padding:0!important;border-radius:8px;cursor:pointer;text-decoration:none}
+.icon-button .icon{width:17px;height:17px}
+.edit-button.icon-button,.edit-btn.icon-button{background:var(--tint);color:var(--accent);border:1px solid var(--line)}
+.delete-button.icon-button,.delete-btn.icon-button{background:#fbefeb;color:var(--danger);border:1px solid #ead8d1}
+.edit-button.icon-button:hover,.edit-btn.icon-button:hover{background:#e1e9d9}
+.delete-button.icon-button:hover,.delete-btn.icon-button:hover{background:#f1ddd4}
+.comment-editor:not([open]){width:auto}
+.comment-editor summary.icon-button::-webkit-details-marker{display:none}
+.comment-editor[open] summary.icon-button{background:var(--accent);color:#fff;margin-bottom:12px}
+/* Replies to comments */
+.icon-reply{--icon:url("/static/icons/reply.svg")}
+.reply-button{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--accent);font-size:12px;font-weight:600;cursor:pointer;list-style:none;user-select:none}
+.reply-button::-webkit-details-marker{display:none}
+.reply-button:hover{background:var(--tint)}
+.reply-editor[open] .reply-button{background:var(--accent);color:#fff;border-color:var(--accent);margin-bottom:12px}
+.reply-form textarea{min-height:80px}
+.comment-replies{list-style:none;margin:14px 0 0;padding:0 0 0 18px;border-left:2px solid var(--line)}
+.comment-replies .comment-item{margin:10px 0;padding:14px 16px;background:#fff}
+.comment-replies .comment-item:last-child{margin-bottom:0}
+.comment-item:target{border-color:#aebea5;box-shadow:0 0 0 3px rgba(49,94,70,.12)}
+@media(max-width:680px){.comment-replies{padding-left:10px}}
+/* Mentions and reply quotes */
+.mention{color:var(--accent);font-weight:600;text-decoration:none;background:var(--tint);padding:0 4px;border-radius:4px}
+.mention:hover{text-decoration:underline}
+.reply-quote{display:flex;align-items:baseline;gap:7px;margin:2px 0 8px;padding:7px 11px;border-left:3px solid #aebea5;background:var(--paper);border-radius:0 7px 7px 0;color:var(--muted);font-size:12px;text-decoration:none;max-width:100%}
+.reply-quote:hover{background:var(--tint)}
+.reply-quote .icon{width:12px;height:12px;align-self:center;opacity:.7}
+.reply-quote-author{font-weight:700;color:var(--accent);flex-shrink:0}
+.reply-quote-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

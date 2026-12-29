@@ -52,8 +52,9 @@ func GetSessionID(w http.ResponseWriter, r *http.Request) (*http.Cookie, error) 
 }
 
 type sessionUser struct {
-	ID      int
-	Initial string
+	ID         int
+	Initial    string
+	AvatarPath string
 }
 
 func lookupSession(token string) (sessionUser, bool) { return lookupSessionRequest(nil, token) }
@@ -65,7 +66,7 @@ func lookupSessionRequest(r *http.Request, token string) (sessionUser, bool) {
 	defer release()
 	var user sessionUser
 	var username string
-	err = db.QueryRow(`SELECT u.id,u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.session_id=? AND s.expires_at>CURRENT_TIMESTAMP`, token).Scan(&user.ID, &username)
+	err = db.QueryRow(`SELECT u.id,u.username,u.avatar_path FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.session_id=? AND s.expires_at>CURRENT_TIMESTAMP`, token).Scan(&user.ID, &username, &user.AvatarPath)
 	if err != nil {
 		return sessionUser{}, false
 	}

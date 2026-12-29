@@ -7,8 +7,8 @@
  {{if .Admin}}<a href="/reports">Reports</a><a href="/requests">Requests</a><a href="/categories">Categories</a><a href="/users">Users</a>{{end}}
  </nav><div class="header-actions">
  <a href="/create-post" class="button primary small">+ New post</a>
- <details class="account-menu"><summary aria-label="Account menu">{{.Username}}<span class="notification-badge" data-notification-count hidden></span></summary><div class="account-dropdown">
- <a href="/profile">My profile</a><a href="/notifications" class="notification-nav" data-notification-link>Notifications<span class="notification-badge" data-notification-count hidden></span></a><a href="/notifications/read">Notification archive</a><a href="/activity-page">My activity</a>
+ <details class="account-menu"><summary aria-label="Account menu">{{if .Avatar}}<img class="account-avatar" src="/{{.Avatar}}" alt="">{{else}}{{.Username}}{{end}}<span class="notification-badge" data-notification-count hidden></span></summary><div class="account-dropdown">
+ <a href="/profile">My profile</a><a href="/notifications" class="notification-nav" data-notification-link>Notifications<span class="notification-badge" data-notification-count hidden></span></a><a href="/activity-page">My activity</a>
  <form action="/logout" method="post"><button class="text-button" type="submit">Sign out</button></form></div></details>
  {{else}}</nav><div class="header-actions"><a href="/login" class="button quiet small">Sign in</a><a href="/register" class="button primary small">Join the community</a>{{end}}
  </div></header>{{end}}

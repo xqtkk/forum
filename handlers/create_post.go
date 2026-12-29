@@ -68,6 +68,7 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		data := map[string]interface{}{
 			"Username": username,
+			"Avatar":   sessionUser.AvatarPath,
 			"Moder":    Moders,
 			"UserID":   loggedInUserID,
 			"Admin":    admin,

@@ -55,6 +55,7 @@ func ShowPromotionFormHandler(w http.ResponseWriter, r *http.Request) {
 	// Передаем данные в шаблон (например, имя пользователя)
 	data := map[string]interface{}{
 		"Username": username,
+		"Avatar":   sessionUser.AvatarPath,
 		"Moder":    Moders,
 		"Admin":    admin,
 	}
@@ -124,6 +125,7 @@ func SubmitPromotionRequestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]interface{}{
 		"Username": username,
+		"Avatar":   sessionUser.AvatarPath,
 		"Moders":   Moders,
 		"Admin":    admin,
 	}
@@ -182,6 +184,7 @@ func AdminPromotionRequestsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]interface{}{
 		"Username": username,
+		"Avatar":   sessionUser.AvatarPath,
 		"Requests": requests,
 		"Admin":    true,
 	}
