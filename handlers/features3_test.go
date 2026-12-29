@@ -25,6 +25,15 @@ func TestChangePassword(t *testing.T) {
 	testDB(t)
 	addUser(t, "pw@example.test", "pw_user", "user")
 	cookie := loginCookie(t, "pw@example.test")
+	if page := getPage(SettingsHandler, "/settings", cookie).Body.String(); !strings.Contains(page, "pw@example.test") || !strings.Contains(page, "Type <strong>pw_user</strong>") {
+		t.Fatal("settings page lacks the account")
+	}
+	if w := getPage(SettingsHandler, "/settings", nil); w.Code == 200 {
+		t.Fatal("settings open without sign-in")
+	}
+	if page := getPage(ProfileHandler, "/profile", cookie).Body.String(); strings.Contains(page, "Change password") || !strings.Contains(page, `href="/settings"`) {
+		t.Fatal("profile still holds the settings")
+	}
 	cases := []struct {
 		values url.Values
 		code   string

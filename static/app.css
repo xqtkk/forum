@@ -303,3 +303,8 @@ a.stat-note{color:var(--accent)}
 [data-theme=dark] :is(.audit-post_deleted,.audit-comment_deleted,.audit-user_suspended,.audit-post_rejected,.audit-category_deleted,.audit-account_deleted){background:#3a2321;color:#f3b3ab}
 [data-theme=dark] .chart-mark:hover .chart-bar{fill:#a9d8bd}
 .audit-table{width:100%}
+.settings-page{max-width:880px;margin:32px auto}
+.settings-page h1{margin:4px 0 14px}
+.profile-actions{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-top:12px}
+.profile-actions .profile-edit{margin:0}
+.profile-actions .profile-edit[open]{flex-basis:100%;order:2}
