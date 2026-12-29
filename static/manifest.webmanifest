@@ -1,0 +1,19 @@
+{
+  "name": "Forum — a place for good conversations",
+  "short_name": "Forum",
+  "description": "Ask a question, share an idea, see where the conversation takes you.",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f8f3",
+  "theme_color": "#315e46",
+  "icons": [
+    {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "New post", "url": "/create-post", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Messages", "url": "/messages", "icons": [{"src": "/static/icon-192.png", "sizes": "192x192"}]}
+  ]
+}

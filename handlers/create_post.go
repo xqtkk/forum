@@ -87,7 +87,7 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
-		savePath, err := savePostImage(r)
+		images, err := savePostImages(r, maxPostImages)
 		if err != nil {
 			ErrorHandler(w, err.Error(), 422)
 			return
@@ -100,9 +100,15 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Unable to check posting rules", http.StatusInternalServerError)
 			return
 		}
-		postID, err := database.CreatePostWithStatus(db, title, content, userID, categoryIDs, createdAt, savePath, status)
+		postID, err := database.CreatePostWithStatus(db, title, content, userID, categoryIDs, createdAt, "", status)
 		if err != nil {
+			removeImages(images)
 			ErrorHandler(w, "Error saving post to database", http.StatusInternalServerError)
+			return
+		}
+		if _, err = database.UpdatePostImages(db, postID, nil, images); err != nil {
+			removeImages(images)
+			ErrorHandler(w, "Unable to save the images", http.StatusInternalServerError)
 			return
 		}
 		if err = database.SetPollOptions(db, postID, pollOptions); err != nil {

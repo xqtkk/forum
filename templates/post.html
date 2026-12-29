@@ -8,7 +8,7 @@
     <meta property="og:type" content="article"><meta property="og:site_name" content="Forum">
     <meta property="og:title" content="{{.Post.Title}}"><meta property="og:description" content="{{.Excerpt}}">
     <meta property="og:url" content="{{.BaseURL}}/post?id={{.Post.ID}}">{{if .Post.ImagePath}}<meta property="og:image" content="{{.BaseURL}}/{{.Post.ImagePath}}"><meta name="twitter:card" content="summary_large_image">{{else}}<meta name="twitter:card" content="summary">{{end}}
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
@@ -26,7 +26,9 @@
               </div>{{end}}
               {{if and $.LoggedIn (not $.Banned) (not $.Post.Locked) (not $.Post.Pending)}}</form><p class="field-hint">{{if .Voted}}You voted. Choose another answer to change your vote.{{else}}Choose an answer to vote.{{end}}</p>{{else if not $.LoggedIn}}<p class="field-hint"><a href="/login">Sign in</a> to vote.</p>{{end}}
             </section>{{end}}
-            {{if .Post.ImagePath}}
+            {{if eq (len .Post.Images) 1}}{{with index .Post.Images 0}}<a href="/{{.Path}}" class="post-image-link"><img src="/{{.Path}}" alt="Image attached to the post" class="post-image"></a>{{end}}
+            {{else if .Post.Images}}<div class="post-gallery count-{{len .Post.Images}}">{{range $i, $img := .Post.Images}}<a href="/{{$img.Path}}" class="gallery-item"><img src="/{{$img.Thumb}}" alt="Image attached to the post" loading="lazy"></a>{{end}}</div>
+            {{else if .Post.ImagePath}}
             <img src="/{{.Post.ImagePath}}" alt="Post Image" class="post-image">
             {{end}}      
             <p class="post-meta">Category: <span class="post-category">{{.Post.Category}}</span></p>

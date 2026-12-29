@@ -39,6 +39,6 @@ if ($settings.SMTPHost) {
 Set-Location -LiteralPath $projectDir
 $app = Join-Path $projectDir 'forum.exe'
 if (-not (Test-Path -LiteralPath $app)) {
-    throw "forum.exe not found. Build it first: `$env:CGO_ENABLED = '1'; go build -o forum.exe ./cmd"
+    throw "forum.exe not found. Build it first: `$env:CGO_ENABLED = '1'; go build -tags sqlite_fts5 -o forum.exe ./cmd"
 }
 & $app

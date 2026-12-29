@@ -6,18 +6,46 @@ import (
 	"fmt"
 	"forum/database"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
-func DailyBackup(db *sql.DB) error {
-	dir := os.Getenv("FORUM_BACKUP_DIR")
-	if dir == "" {
-		dir = ".local/backups"
+func backupDir() string {
+	if dir := os.Getenv("FORUM_BACKUP_DIR"); dir != "" {
+		return dir
 	}
-	today := filepath.Join(dir, "forum-"+time.Now().UTC().Format("20060102")+".db")
+	return ".local/backups"
+}
+
+func todayBackup() string {
+	return filepath.Join(backupDir(), "forum-"+time.Now().UTC().Format("20060102")+".db")
+}
+
+// OffsiteBackup uploads today's backup to object storage when that is
+// configured (see offsite.go). It does nothing otherwise.
+func OffsiteBackup(ctx context.Context) error {
+	c, ok, err := offsiteFromEnv()
+	if err != nil || !ok {
+		return err
+	}
+	if _, err = os.Stat(todayBackup()); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	return uploadOffsite(ctx, &http.Client{Timeout: 5 * time.Minute}, c, todayBackup())
+}
+
+func DailyBackup(db *sql.DB) error {
+	// A half-configured off-site copy stops the start, not the backup hour.
+	if _, _, err := offsiteFromEnv(); err != nil {
+		return err
+	}
+	dir := backupDir()
+	today := todayBackup()
 	if _, err := os.Stat(today); os.IsNotExist(err) {
 		if err = database.Backup(db, today); err != nil {
 			return fmt.Errorf("database backup: %w", err)
@@ -31,6 +59,12 @@ func DailyBackup(db *sql.DB) error {
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -7)
 	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".db.uploaded") {
+			if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(entry.Name(), ".uploaded"))); os.IsNotExist(err) {
+				_ = os.Remove(filepath.Join(dir, entry.Name()))
+			}
+			continue
+		}
 		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "forum-") || !strings.HasSuffix(entry.Name(), ".db") {
 			continue
 		}
@@ -58,6 +92,8 @@ func Maintain(ctx context.Context, db *sql.DB) {
 			}
 			if err := DailyBackup(db); err != nil {
 				log.Printf("scheduled backup failed: %v", err)
+			} else if err = OffsiteBackup(ctx); err != nil {
+				log.Printf("off-site backup failed, retrying in an hour: %v", err)
 			}
 		}
 	}

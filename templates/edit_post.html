@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Post</title> <!-- Используем тот же CSS, что и для create_post -->
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-edit-post">
     {{template "site-header" .}}
     <main>
@@ -23,14 +23,9 @@
                     <label class="category-chip"><input type="checkbox" name="category_ids" value="{{.ID}}" {{if $.Post.HasCategory .ID}}checked{{end}}><span>{{.Name}}</span></label>
                     {{end}}
                 </fieldset>
-                <label for="image" class="form-label">Upload Image:</label>
-                {{if .Post.ImagePath}}
-                <div>
-                    <label>Текущее изображение:</label>
-                    <img src="/{{.Post.ImagePath}}" alt="Current Image" style="max-width: 300px; max-height: 300px;">
-                </div>
-                {{end}}
-                <input type="file" id="image" data-image-input name="image" class="form-input" accept="image/*">
+                {{if .Post.Images}}<fieldset class="image-keep"><legend class="form-label">Images in this post</legend><div class="image-keep-grid">{{range .Post.Images}}<label class="image-keep-item"><img src="/{{.Thumb}}" alt="" loading="lazy"><span><input type="checkbox" name="remove_image" value="{{.ID}}"> Remove</span></label>{{end}}</div></fieldset>{{end}}
+                <label for="image" class="form-label">Add images <span class="muted">(up to 4 per post, 20 MB each)</span></label>
+                <input type="file" id="image" data-image-input name="image" class="form-input" accept="image/png,image/jpeg,image/gif" multiple>
                 <div class="image-preview" data-image-preview hidden><img data-preview-image alt="Selected image preview"><p data-preview-name></p><button type="button" data-clear-image>Remove selected image</button></div><p class="field-hint" data-image-error role="status"></p>
                 <input type="hidden" name="user_id" value="{{.UserId}}">
                 <button type="submit" class="create-post-button">Save</button>

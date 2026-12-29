@@ -76,6 +76,18 @@ func newMux() *http.ServeMux {
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
 	mux.HandleFunc("/healthz", handlers.HealthHandler)
 	mux.HandleFunc("/rss.xml", handlers.RSSHandler)
+	// The app manifest and the service worker live at the site root, so the
+	// service worker may handle every page of the forum.
+	mux.HandleFunc("/manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFile(w, r, filepath.Join("static", "manifest.webmanifest"))
+	})
+	mux.HandleFunc("/sw.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFile(w, r, filepath.Join("static", "sw.js"))
+	})
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/static/favicon.svg", http.StatusMovedPermanently)
 	})
@@ -129,6 +141,11 @@ func run(ctx context.Context) error {
 	if err = serverconfig.DailyBackup(db); err != nil {
 		return err
 	}
+	go func() {
+		if err := serverconfig.OffsiteBackup(ctx); err != nil {
+			log.Printf("off-site backup failed, retrying in an hour: %v", err)
+		}
+	}()
 	app := &handlers.App{DB: db}
 	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.ProtectRequests(newMux())))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
 	errorsCh := make(chan error, 1)

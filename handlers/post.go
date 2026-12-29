@@ -122,6 +122,10 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 	commentSort := sortComments(comments, r.URL.Query().Get("csort"))
 	shown := commentsToShow(comments, r)
 	data["Creator"] = creator
+	if post.Images, err = database.PostImages(db, postID); err != nil {
+		ErrorHandler(w, "Unable to load the images", http.StatusInternalServerError)
+		return
+	}
 	if post.Poll, err = database.GetPoll(db, postID, UserID); err != nil {
 		ErrorHandler(w, "Unable to load the poll", http.StatusInternalServerError)
 		return

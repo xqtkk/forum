@@ -102,7 +102,7 @@ func TestImageUploadRejectsDisguisedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.MultipartForm.RemoveAll()
-	if _, err := savePostImage(r); err == nil {
+	if _, err := savePostImages(r, maxPostImages); err == nil {
 		t.Fatal("accepted a fake PNG")
 	}
 }

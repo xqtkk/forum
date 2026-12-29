@@ -86,9 +86,13 @@ document.querySelectorAll('[data-image-input]').forEach(input=>{
  const clear=()=>{if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;input.value='';image.removeAttribute('src');preview.hidden=true;name.textContent='';error.textContent='';};
  input.addEventListener('change',()=>{
   if(objectURL)URL.revokeObjectURL(objectURL);preview.hidden=true;error.textContent='';
-  const file=input.files[0];if(!file)return;
-  if(file.size>20*1024*1024||!['image/jpeg','image/png','image/gif'].includes(file.type)){clear();error.textContent='Choose a PNG, JPEG, or GIF image of at most 20 MiB.';return;}
-  objectURL=URL.createObjectURL(file);image.src=objectURL;name.textContent=file.name+' · '+(file.size/1024).toFixed(0)+' KB';preview.hidden=false;
+  const files=[...input.files];if(!files.length)return;
+  const kept=form.querySelectorAll('input[name="remove_image"]').length-form.querySelectorAll('input[name="remove_image"]:checked').length;
+  if(files.length+kept>4){clear();error.textContent=`A post can have at most 4 images${kept?` (it has ${kept} already)`:''}.`;return;}
+  if(files.some(file=>file.size>20*1024*1024||!['image/jpeg','image/png','image/gif'].includes(file.type))){clear();error.textContent='Choose PNG, JPEG, or GIF images of at most 20 MiB each.';return;}
+  const file=files[0];objectURL=URL.createObjectURL(file);image.src=objectURL;
+  const total=files.reduce((sum,f)=>sum+f.size,0);
+  name.textContent=files.length===1?file.name+' · '+(file.size/1024).toFixed(0)+' KB':`${files.length} images · ${(total/1024/1024).toFixed(1)} MB (first one shown)`;preview.hidden=false;
  });
  form.querySelector('[data-clear-image]').addEventListener('click',clear);
  image.addEventListener('error',()=>{clear();error.textContent='This file could not be previewed. Choose a valid image.';});
@@ -209,3 +213,7 @@ document.querySelectorAll('[data-history-back]').forEach(link=>link.addEventList
 // Direct messages: Enter sends, Shift+Enter adds a line; the newest message is in view.
 document.querySelectorAll('textarea[data-submit-on-enter]').forEach(area=>{area.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(area.value.trim())area.form.requestSubmit();}});});
 const thread=document.querySelector('.message-thread');if(thread){const last=thread.lastElementChild;if(last)last.scrollIntoView({block:'end'});}
+
+// Installable app: the service worker keeps the design files for offline use.
+if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});}
+document.querySelectorAll('[data-reload]').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();location.reload();}));

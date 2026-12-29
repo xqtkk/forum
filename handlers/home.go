@@ -44,7 +44,18 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 	if len([]rune(search)) > 100 {
 		search = string([]rune(search)[:100])
 	}
-	sort := database.NormalizeSort(r.URL.Query().Get("sort"))
+	// A search lists the best matches first unless another order is picked.
+	defaultSort := database.SortNew
+	if search != "" {
+		defaultSort = database.SortRelevant
+	}
+	sort := defaultSort
+	if r.URL.Query().Get("sort") != "" {
+		sort = database.NormalizeSort(r.URL.Query().Get("sort"))
+	}
+	if sort == database.SortRelevant && search == "" {
+		sort = database.SortNew
+	}
 	feed := database.FeedQuery{CategoryID: categoryID, Search: search, Sort: sort, Limit: 20, Offset: (page - 1) * 20}
 	posts, err := database.GetFeed(db, feed)
 	if err != nil {
@@ -89,7 +100,7 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 		if category > 0 {
 			q.Set("category_id", strconv.Itoa(category))
 		}
-		if sortKey != database.SortNew {
+		if sortKey != defaultSort {
 			q.Set("sort", sortKey)
 		}
 		if search != "" {
@@ -111,17 +122,21 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	data["CategoryLinks"] = categoryLinks
 	data["AllURL"] = link(0, sort)
-	data["SortLinks"] = []navLink{
+	sortLinks := []navLink{}
+	if search != "" {
+		sortLinks = append(sortLinks, navLink{Label: "Best match", URL: link(selectedCategory, database.SortRelevant), Active: sort == database.SortRelevant})
+	}
+	data["SortLinks"] = append(sortLinks, []navLink{
 		{Label: "Newest", URL: link(selectedCategory, database.SortNew), Active: sort == database.SortNew},
 		{Label: "Top", URL: link(selectedCategory, database.SortTop), Active: sort == database.SortTop},
 		{Label: "Most discussed", URL: link(selectedCategory, database.SortDiscussed), Active: sort == database.SortDiscussed},
-	}
+	}...)
 	data["ClearSearchURL"] = func() string {
 		q := url.Values{}
 		if selectedCategory > 0 {
 			q.Set("category_id", strconv.Itoa(selectedCategory))
 		}
-		if sort != database.SortNew {
+		if sort != database.SortNew && sort != database.SortRelevant {
 			q.Set("sort", sort)
 		}
 		if len(q) == 0 {

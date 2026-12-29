@@ -10,6 +10,7 @@ const (
 	SortNew       = "new"
 	SortTop       = "top"
 	SortDiscussed = "discussed"
+	SortRelevant  = "relevant" // best full-text match first; only while searching
 )
 
 // FeedQuery selects published posts for the feed.
@@ -21,10 +22,18 @@ type FeedQuery struct {
 	Offset     int
 }
 
+// match is the FTS5 query for the search, or "" when LIKE is used instead.
+func (q FeedQuery) match() string {
+	if !SearchIndexReady() {
+		return ""
+	}
+	return ftsQuery(q.Search)
+}
+
 // NormalizeSort maps unknown values to SortNew.
 func NormalizeSort(sort string) string {
 	switch sort {
-	case SortTop, SortDiscussed:
+	case SortTop, SortDiscussed, SortRelevant:
 		return sort
 	}
 	return SortNew
@@ -44,9 +53,16 @@ func (q FeedQuery) where() (string, []interface{}) {
 		args = append(args, *q.CategoryID, *q.CategoryID)
 	}
 	if search := strings.TrimSpace(q.Search); search != "" {
-		conditions = append(conditions, `(p.title LIKE ? ESCAPE '\' OR p.content LIKE ? ESCAPE '\')`)
+		// Words through the full-text index (any letter case, ranked), and
+		// any other piece of text, such as "s_a" or "100%", through LIKE.
 		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		if match := q.match(); match != "" {
+			conditions = append(conditions, `(p.id IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?) OR p.title LIKE ? ESCAPE '\' OR p.content LIKE ? ESCAPE '\')`)
+			args = append(args, match, pattern, pattern)
+		} else {
+			conditions = append(conditions, `(p.title LIKE ? ESCAPE '\' OR p.content LIKE ? ESCAPE '\')`)
+			args = append(args, pattern, pattern)
+		}
 	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }
@@ -63,7 +79,17 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 		EXISTS(SELECT 1 FROM poll_options o WHERE o.post_id=p.id)
 		FROM posts p LEFT JOIN users u ON p.author_id=u.id` + where
 	// Pinned discussions stay on top in every order.
+	match := q.match()
 	switch NormalizeSort(q.Sort) {
+	case SortRelevant:
+		if match == "" {
+			query += " ORDER BY p.pinned DESC, p.created_at DESC, p.id DESC"
+			break
+		}
+		// bm25 is lower for better matches; a title hit counts five times.
+		// Posts found only as a piece of text come after the word matches.
+		query += " ORDER BY COALESCE((SELECT bm25(posts_fts, 5.0, 1.0) FROM posts_fts WHERE posts_fts MATCH ? AND rowid=p.id), 1e9), p.created_at DESC, p.id DESC"
+		args = append(args, match)
 	case SortTop:
 		query += " ORDER BY p.pinned DESC, (p.liked-p.disliked) DESC, p.liked DESC, p.created_at DESC, p.id DESC"
 	case SortDiscussed:
