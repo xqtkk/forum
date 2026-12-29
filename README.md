@@ -56,3 +56,4 @@ go test ./...
 
 - [OAuth и параметры установки](SETUP_RU.md)
 - [Эксплуатация: копии, почта, миграции, развёртывание](OPERATIONS_RU.md)
+- [Бесплатный запуск на Oracle Cloud](DEPLOY_ORACLE_RU.md)
