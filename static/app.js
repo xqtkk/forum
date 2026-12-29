@@ -16,7 +16,7 @@ document.querySelectorAll('.site-nav a').forEach(link => {
 const notificationBadge=document.querySelector('[data-notification-count]');
 if(notificationBadge){
  const notificationLink=document.querySelector('[data-notification-link]');
- const show=count=>{notificationBadge.hidden=count===0;notificationBadge.textContent=count>99?'99+':String(count);if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?`Notifications, ${count} unread`:'Notifications');}document.querySelector('.account-menu summary')?.setAttribute('aria-label',count?`Account menu, ${count} unread notifications`:'Account menu');};
+ const show=count=>{document.querySelectorAll('[data-notification-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?`Notifications, ${count} unread`:'Notifications');notificationLink.title=count?`${count} unread`:'Notifications';}};
  const refreshNotifications=async()=>{
   if(document.hidden)return;
   try{const response=await fetch('/notifications/count',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)return;const data=await response.json();show(Number(data.count)||0);}catch{}
