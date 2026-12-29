@@ -42,11 +42,11 @@ func newMux() *http.ServeMux {
 	routes := map[string]http.HandlerFunc{
 		"/": handlers.HomeHandler, "/register": handlers.RegisterHandler, "/login": handlers.LoginHandler, "/logout": handlers.LogoutHandler,
 		"/create-post": handlers.CreatePostHandler, "/edit-post": handlers.EditPostHandler, "/post": handlers.PostHandler, "/comment": handlers.CommentHandler,
-		"/my-posts": handlers.UserPostHandler, "/liked-posts": handlers.LikePostHandler, "/notifications": handlers.NotificationsHandler, "/notifications/read": handlers.ReadNotificationsHandler, "/notifications/count": handlers.NotificationCountHandler,
+		"/my-posts": handlers.UserPostHandler, "/liked-posts": handlers.LikePostHandler, "/bookmarks": handlers.BookmarksHandler, "/notifications": handlers.NotificationsHandler, "/notifications/read": handlers.ReadNotificationsHandler, "/notifications/count": handlers.NotificationCountHandler,
 		"/activity-page": handlers.GetUserActivity, "/profile": handlers.ProfileHandler,
 		"/gomoder": handlers.ShowPromotionFormHandler, "/submit-promotion-request": handlers.SubmitPromotionRequestHandler, "/approve-request": handlers.ApproveRequestHandler, "/deny-request": handlers.DenyRequestHandler, "/requests": handlers.AdminPromotionRequestsHandler,
 		"/reports": handlers.ReportsHandler, "/moderation": handlers.ModerationHandler, "/categories": handlers.CategoryHandler, "/users": handlers.UserListHandler,
-		"/google/login": handlers.GoogleLogin, "/google/callback": handlers.GoogleCallback, "/callback": handlers.GoogleCallback, "/github/login": handlers.GitHubLogin, "/github/callback": handlers.GitHubCallback,
+		"/google/login": handlers.GoogleLogin, "/google/callback": handlers.GoogleCallback, "/callback": handlers.GoogleCallback, "/github/login": handlers.GitHubLogin, "/github/callback": handlers.GitHubCallback, "/discord/login": handlers.DiscordLogin, "/discord/callback": handlers.DiscordCallback,
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
 	}
 	if handlers.DevMode() {
@@ -121,7 +121,7 @@ func run(ctx context.Context) error {
 }
 func RateLimitMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path != "/google/login" && r.URL.Path != "/github/login" {
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path != "/google/login" && r.URL.Path != "/github/login" && r.URL.Path != "/discord/login" {
 			next.ServeHTTP(w, r)
 			return
 		}

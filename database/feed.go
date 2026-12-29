@@ -58,7 +58,7 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 		COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),''),
 		COALESCE(u.username,'Unknown'),p.liked,p.disliked,p.author_id,COALESCE(p.image_path,''),COALESCE(u.avatar_path,''),
 		(SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id),
-		p.updated_at IS NOT NULL, p.status
+		p.updated_at IS NOT NULL, p.status, CAST(p.created_at AS TEXT), COALESCE(u.role,'')
 		FROM posts p LEFT JOIN users u ON p.author_id=u.id` + where
 	switch NormalizeSort(q.Sort) {
 	case SortTop:
@@ -80,7 +80,7 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 	var posts []Post
 	for rows.Next() {
 		var p Post
-		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status); err != nil {
+		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)

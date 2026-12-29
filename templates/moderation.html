@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Moderation · Forum</title>
-<link rel="stylesheet" href="/static/app.css?v=7"><script src="/static/theme.js?v=7"></script><script src="/static/app.js?v=7" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/theme.js?v=8"></script><script src="/static/app.js?v=8" defer></script></head>
 <body class="page-moderation">
 {{template "site-header" .}}
 <main>
@@ -26,7 +26,7 @@
     <h2 class="queue-title">Waiting for approval{{if .Queue}} · {{len .Queue}}{{end}}</h2>
     {{range .Queue}}
     <article class="queue-item">
-      <p class="post-meta">by <a href="/profile?id={{.AuthorID}}">{{.Author}}</a> · {{.CreatedAt}}{{if .Category}} · {{.Category}}{{end}}</p>
+      <p class="post-meta">by <a href="/profile?id={{.AuthorID}}">{{.Author}}</a> · {{when .CreatedAt}}{{if .Category}} · {{.Category}}{{end}}</p>
       <h3><a href="/post?id={{.ID}}">{{.Title}}</a></h3>
       <p class="queue-content">{{.Content}}</p>
       {{if .ImagePath}}<img class="discussion-image" src="/{{.ImagePath}}" alt="Image attached to {{.Title}}" loading="lazy">{{end}}

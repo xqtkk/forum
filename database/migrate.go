@@ -124,10 +124,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 8 {
+	if version > 9 {
 		return fmt.Errorf("database schema %d is newer than this application", version)
 	}
-	if version == 8 {
+	if version == 9 {
 		return CheckIntegrity(db)
 	}
 	conn, err := db.Conn(context.Background())
@@ -292,6 +292,29 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
+	if version < 9 {
+		// Posts used to be stamped with the server's local time while every
+		// other table uses UTC; shift them to UTC with the current offset.
+		_, offset := time.Now().Zone()
+		shift := fmt.Sprintf("%+d seconds", -offset)
+		for _, q := range []string{
+			"ALTER TABLE users ADD COLUMN banned_until TEXT",
+			"CREATE TABLE IF NOT EXISTS bookmarks(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,post_id))",
+			"CREATE INDEX bookmarks_user ON bookmarks(user_id,created_at)",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+		if offset != 0 {
+			if _, err = tx.Exec("UPDATE posts SET created_at=datetime(created_at, ?) WHERE created_at IS NOT NULL", shift); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+			if _, err = tx.Exec("UPDATE posts SET updated_at=datetime(updated_at, ?) WHERE updated_at IS NOT NULL", shift); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
 	rows, err := tx.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -301,7 +324,7 @@ func migrate(db *sql.DB) error {
 	if invalid {
 		return fmt.Errorf("foreign key validation failed; migration rolled back")
 	}
-	if _, err = tx.Exec("PRAGMA user_version=8"); err != nil {
+	if _, err = tx.Exec("PRAGMA user_version=9"); err != nil {
 		return err
 	}
 	return tx.Commit()

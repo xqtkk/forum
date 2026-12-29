@@ -1,109 +1,86 @@
 package handlers
 
 import (
+	"forum/database"
 	"net/http"
+	"strconv"
+	"time"
 )
 
 type User struct {
-	ID       int
-	Username string
-	Email    string
-	Role     string
+	ID          int
+	Username    string
+	Email       string
+	Role        string
+	BannedUntil string
 }
 
+// UserListHandler lets the administrator promote, demote, suspend and
+// restore users.
 func UserListHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверяем сессию пользователя
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	UserID := sessionUser.ID
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
+	v, h, ok := adminOnly(w, r)
+	if !ok {
 		return
 	}
+	defer h.release()
 
-	// Подключаемся к базе данных
-	db, release, err := requestDB(r)
-	if err != nil {
-		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-		return
-	}
-	defer release()
-
-	// Проверяем роль пользователя (только admin может видеть страницу)
-	role, err := GetUserRole(db, UserID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-		return
-	}
-	if role != "admin" {
-		http.Redirect(w, r, "/", http.StatusFound)
-		return
-	}
-
-	// Если это POST-запрос - выполняем изменение роли
 	if r.Method == http.MethodPost {
-		userID := r.URL.Query().Get("id")
-		action := r.URL.Query().Get("action")
-
-		switch action {
+		userID, err := strconv.Atoi(r.URL.Query().Get("id"))
+		if err != nil || userID < 1 {
+			ErrorHandler(w, "Invalid user ID", http.StatusBadRequest)
+			return
+		}
+		if userID == v.ID {
+			ErrorHandler(w, "You cannot change your own account here", http.StatusBadRequest)
+			return
+		}
+		switch r.URL.Query().Get("action") {
 		case "promote":
-			_, err := db.Exec(`UPDATE users SET role = 'moderator' WHERE id = ? AND role = 'user'`, userID)
-			if err != nil {
-				ErrorHandler(w, "Error promoting user", http.StatusInternalServerError)
-				return
-			}
+			err = database.SetModerator(h.DB, userID, true)
 		case "demote":
-			_, err := db.Exec(`UPDATE users SET role = 'user' WHERE id = ? AND role = 'moderator'`, userID)
-			if err != nil {
-				ErrorHandler(w, "Error demoting user", http.StatusInternalServerError)
-				return
-			}
+			err = database.SetModerator(h.DB, userID, false)
+		case "ban":
+			err = database.BanUser(h.DB, userID, r.FormValue("duration"), time.Now())
+		case "unban":
+			err = database.UnbanUser(h.DB, userID)
 		default:
 			ErrorHandler(w, "Invalid action", http.StatusBadRequest)
 			return
 		}
-
+		if err != nil {
+			ErrorHandler(w, err.Error(), http.StatusConflict)
+			return
+		}
 		http.Redirect(w, r, "/users", http.StatusSeeOther)
 		return
 	}
 
-	// Получаем список пользователей
-	rows, err := db.Query("SELECT id, username, email, role FROM users ORDER BY role DESC")
+	rows, err := h.Query(`SELECT id, username, email, role,
+		CASE WHEN banned_until>CURRENT_TIMESTAMP THEN banned_until ELSE '' END
+		FROM users ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END, id`)
 	if err != nil {
 		ErrorHandler(w, "Error fetching users", http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
-
 	var users []User
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Role); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Role, &u.BannedUntil); err != nil {
 			ErrorHandler(w, "Error scanning users", http.StatusInternalServerError)
 			return
 		}
 		users = append(users, u)
 	}
-
-	// Загружаем шаблон
-	tmpl, err := parsePage("users.html")
-	if err != nil {
-		ErrorHandler(w, "Template parsing error", http.StatusInternalServerError)
+	if err = rows.Err(); err != nil {
+		ErrorHandler(w, "Error reading users", http.StatusInternalServerError)
 		return
 	}
-	data := map[string]interface{}{
-		"Username": username,
-		"Avatar":   sessionUser.AvatarPath,
-		"Users":    users,
-		"Admin":    true,
-	}
-	// Отправляем данные в шаблон
-	err = executeTemplate(w, tmpl, data)
+	data, err := pageData(h.DB, v)
 	if err != nil {
-		ErrorHandler(w, "Template rendering error", http.StatusInternalServerError)
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
+		return
 	}
+	data["Users"] = users
+	renderPage(w, "users.html", data)
 }

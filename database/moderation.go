@@ -149,7 +149,7 @@ func ApprovePost(db *sql.DB, postID int) error {
 	if err = tx.QueryRow("SELECT author_id,title,content FROM posts WHERE id=? AND status='pending'", postID).Scan(&author, &title, &content); err != nil {
 		return fmt.Errorf("post is not waiting for approval")
 	}
-	if _, err = tx.Exec("UPDATE posts SET status='published', created_at=datetime('now','localtime') WHERE id=?", postID); err != nil {
+	if _, err = tx.Exec("UPDATE posts SET status='published', created_at=CURRENT_TIMESTAMP WHERE id=?", postID); err != nil {
 		return err
 	}
 	if err = notify(tx, author, "Your post was approved", postID, title); err != nil {

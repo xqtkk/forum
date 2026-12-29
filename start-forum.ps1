@@ -22,6 +22,8 @@ $env:GOOGLE_CLIENT_ID = [string]$settings.GoogleClientID
 $env:GOOGLE_CLIENT_SECRET = Unprotect-LocalSecret $settings.GoogleClientSecret
 $env:GITHUB_CLIENT_ID = [string]$settings.GitHubClientID
 $env:GITHUB_CLIENT_SECRET = Unprotect-LocalSecret $settings.GitHubClientSecret
+$env:DISCORD_CLIENT_ID = [string]$settings.DiscordClientID
+$env:DISCORD_CLIENT_SECRET = Unprotect-LocalSecret $settings.DiscordClientSecret
 $env:SMTP_PORT = if ($settings.SMTPPort) { [string]$settings.SMTPPort } else { '587' }
 $env:SMTP_USER = [string]$settings.SMTPUser
 $env:SMTP_FROM = [string]$settings.SMTPFrom
@@ -35,8 +37,8 @@ if ($settings.SMTPHost) {
 }
 
 Set-Location -LiteralPath $projectDir
-$app = Join-Path $projectDir 'forum-v7.exe'
+$app = Join-Path $projectDir 'forum.exe'
 if (-not (Test-Path -LiteralPath $app)) {
-    throw "forum-v7.exe not found. Build it first: `$env:CGO_ENABLED = '1'; go build -o forum-v7.exe ./cmd"
+    throw "forum.exe not found. Build it first: `$env:CGO_ENABLED = '1'; go build -o forum.exe ./cmd"
 }
 & $app

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>View Post</title>
-<link rel="stylesheet" href="/static/app.css?v=7"><script src="/static/theme.js?v=7"></script><script src="/static/app.js?v=7" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/theme.js?v=8"></script><script src="/static/app.js?v=8" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
@@ -16,7 +16,7 @@
             <img src="/{{.Post.ImagePath}}" alt="Post Image" class="post-image">
             {{end}}      
             <p class="post-meta">Category: <span class="post-category">{{.Post.Category}}</span></p>
-            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{if .Post.Edited}}<span class="edited-mark" title="This post was edited">edited</span>{{end}}</p>
+            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{template "rolebadge" .Post.AuthorRole}}<span class="meta-sep">·</span>{{when .Post.CreatedAt}}{{if .Post.Edited}}<span class="edited-mark" title="This post was edited">edited</span>{{end}}</p>
             {{if .LoggedIn}}
             <div class="post-actions">
                 <div class="actions-left" data-reactions>
@@ -26,6 +26,9 @@
                     </form>
                     <form method="post" action="/post?action=dislike&id={{.Post.ID}}">
                         <button type="submit" class="dislike-button" aria-pressed="{{eq .Post.Reaction "dislike"}}" aria-label="Dislike" title="Dislike"><span class="icon icon-dislike" aria-hidden="true"></span><span data-reaction-count>{{.Post.DislikeCount}}</span></button>
+                    </form>
+                    <form method="post" action="/post?action=bookmark&id={{.Post.ID}}">
+                        <button type="submit" class="bookmark-button icon-button" aria-pressed="{{.Post.Bookmarked}}" aria-label="{{if .Post.Bookmarked}}Remove bookmark{{else}}Bookmark this post{{end}}" title="{{if .Post.Bookmarked}}Saved — click to remove{{else}}Save for later{{end}}"><span class="icon icon-bookmark" aria-hidden="true"></span></button>
                     </form>
                     {{end}}
                 </div>
@@ -57,13 +60,14 @@
 
         <!-- Comments Section -->
         <section class="comments-section">
-            <h2>Comments</h2>
+            <h2>Comments{{if .CommentTotal}} · {{.CommentTotal}}{{end}}</h2>
             {{if .Post.Comments}}
             <ul class="comments-list">
                 {{range .Comments }}
                 {{template "comment" (dict "C" . "Root" $ "IsReply" false)}}
                 {{ end }}
             </ul>
+            {{if .MoreComments}}<a id="more-comments" class="button quiet more-comments" href="{{.MoreCommentsURL}}">Show more comments · {{.MoreComments}} more {{if eq .MoreComments 1}}thread{{else}}threads{{end}}</a>{{end}}
             {{else if not .Post.Pending}}
             <p>No comments yet. Be the first to comment!</p>
             {{end}}
@@ -86,7 +90,7 @@
 
 {{define "comment"}}{{$c := .C}}{{$root := .Root}}
 <li class="comment-item{{if .IsReply}} comment-reply{{end}}" id="comment-{{$c.ID}}">
-    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{if $c.Edited}}<span class="edited-mark" title="This comment was edited">edited</span>{{end}}</p>
+    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{template "rolebadge" $c.AuthorRole}}{{if eq $c.UserID $root.Post.AuthorID}}<span class="badge badge-author" title="Wrote this post">Author</span>{{end}}<span class="meta-sep">·</span>{{when $c.CreatedAt}}{{if $c.Edited}}<span class="edited-mark" title="This comment was edited">edited</span>{{end}}</p>
     {{if $c.QuoteID}}<a class="reply-quote" href="#comment-{{$c.QuoteID}}"><span class="icon icon-reply" aria-hidden="true"></span><span class="reply-quote-author">{{$c.QuoteAuthor}}</span><span class="reply-quote-text">{{$c.QuoteText}}</span></a>{{end}}
     <p class="comment-content">{{ $c.ContentHTML }}</p>
     {{if $root.LoggedIn}}
@@ -127,3 +131,4 @@
     {{end}}
 </li>
 {{end}}
+{{define "rolebadge"}}{{if eq . "admin"}}<span class="badge badge-admin">Admin</span>{{else if eq . "moderator"}}<span class="badge badge-moderator">Moderator</span>{{end}}{{end}}

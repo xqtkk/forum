@@ -9,79 +9,35 @@ import (
 
 // CreatePostHandler обрабатывает создание нового поста
 func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
+	v, ok := signedInViewer(w, r)
+	if !ok {
 		return
 	}
-	loggedInUserID := sessionUser.ID
-	userID := sessionUser.ID
-	// Если метод GET, отображаем форму для создания поста
+	// A suspended user sees why, instead of a form they cannot submit.
+	if refuseBanned(w, v) {
+		return
+	}
+	userID := v.ID
 	if r.Method == http.MethodGet {
-		// Получаем список категорий из базы данных
 		db, release, err := requestDB(r)
 		if err != nil {
 			ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
 			return
 		}
 		defer release()
-		var role string
-		role, err = GetUserRole(db, loggedInUserID)
-		if err != nil {
-			ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-			return
-		}
-		Moders := false
-		if role == "moderator" || role == "admin" {
-			Moders = true
-		}
-
-		admin := false
-		if role == "admin" {
-			admin = true
-		}
 		categories, err := database.GetCategories(db)
 		if err != nil {
 			ErrorHandler(w, "Error fetching categories", http.StatusInternalServerError)
 			return
 		}
-		status, err := database.GetPromotionStatus(db, userID)
+		data, err := pageData(db, v)
 		if err != nil {
-			ErrorHandler(w, "Error fetching promotion status", http.StatusInternalServerError)
+			ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 			return
 		}
-		stat := true
-		if status == "pending" {
-			stat = false
-		}
-
-		// Передаем категории в шаблон
-		tmpl, err := parsePage("create_post.html")
-		if err != nil {
-			ErrorHandler(w, "Template parsing error", http.StatusInternalServerError)
-			return
-		}
-		data := map[string]interface{}{
-			"Username": username,
-			"Avatar":   sessionUser.AvatarPath,
-			"Moder":    Moders,
-			"UserID":   loggedInUserID,
-			"Admin":    admin,
-			"Category": categories,
-			"Stat":     stat,
-		}
-
-		err = executeTemplate(w, tmpl, data)
-		if err != nil {
-			ErrorHandler(w, "Error rendering template", http.StatusInternalServerError)
-			return
-		}
+		data["UserID"] = userID
+		data["Category"] = categories
+		renderPage(w, "create_post.html", data)
 		return
 	}
 
@@ -97,7 +53,6 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 
 		title := r.FormValue("title")
 		content := r.FormValue("content")
-		userID := sessionUser.ID
 
 		categoryIDs, err := parseCategoryIDs(r.Form)
 		if err != nil {
@@ -133,7 +88,7 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Вставляем пост в базу данных
-		createdAt := time.Now().Format("2006-01-02 15:04:05")
+		createdAt := time.Now().UTC().Format("2006-01-02 15:04:05")
 		status, err := database.NewPostStatus(db, userID)
 		if err != nil {
 			ErrorHandler(w, "Unable to check posting rules", http.StatusInternalServerError)

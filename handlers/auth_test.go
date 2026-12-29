@@ -164,7 +164,7 @@ func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func configureOAuth(t *testing.T, verified bool) {
 	t.Helper()
-	for _, provider := range []string{"GOOGLE", "GITHUB"} {
+	for _, provider := range []string{"GOOGLE", "GITHUB", "DISCORD"} {
 		t.Setenv(provider+"_CLIENT_ID", "test-id")
 		t.Setenv(provider+"_CLIENT_SECRET", "test-secret")
 	}
@@ -174,14 +174,21 @@ func configureOAuth(t *testing.T, verified bool) {
 	oauthHTTPClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 		var body string
 		switch r.URL.Host + r.URL.Path {
-		case "oauth2.googleapis.com/token", "github.com/login/oauth/access_token":
+		case "oauth2.googleapis.com/token", "github.com/login/oauth/access_token", "discord.com/api/oauth2/token":
 			if err := r.ParseForm(); err != nil {
 				return nil, err
 			}
 			if r.Form.Get("code_verifier") == "" {
 				return nil, fmt.Errorf("missing PKCE verifier")
 			}
+			if r.URL.Host == "discord.com" {
+				if id, secret, ok := r.BasicAuth(); !ok || id != "test-id" || secret != "test-secret" || r.Form.Get("client_secret") != "" {
+					return nil, fmt.Errorf("discord expects HTTP Basic client credentials")
+				}
+			}
 			body = `{"access_token":"test-token","token_type":"Bearer","expires_in":3600}`
+		case "discord.com/api/users/@me":
+			body = fmt.Sprintf(`{"id":"789","username":"shared_name","global_name":"Shared","email":"discord@example.test","verified":%t}`, verified)
 		case "www.googleapis.com/oauth2/v3/userinfo":
 			body = fmt.Sprintf(`{"sub":"google-123","name":"Shared Name","email":"google@example.test","email_verified":%t}`, verified)
 		case "api.github.com/user":
@@ -191,7 +198,7 @@ func configureOAuth(t *testing.T, verified bool) {
 		default:
 			return nil, fmt.Errorf("unexpected endpoint %s", r.URL)
 		}
-		if strings.Contains(r.URL.Path, "/user") && r.Header.Get("Authorization") != "Bearer test-token" {
+		if (strings.Contains(r.URL.Path, "/user") || strings.Contains(r.URL.Path, "@me")) && r.Header.Get("Authorization") != "Bearer test-token" {
 			return nil, fmt.Errorf("missing bearer token")
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
@@ -221,7 +228,7 @@ func oauthRoundTrip(t *testing.T, provider string) *httptest.ResponseRecorder {
 }
 
 func TestOAuthProvidersCreateAndReuseIdentity(t *testing.T) {
-	for _, provider := range []string{"google", "github"} {
+	for _, provider := range []string{"google", "github", "discord"} {
 		t.Run(provider, func(t *testing.T) {
 			testDB(t)
 			configureOAuth(t, true)
@@ -249,7 +256,7 @@ func TestOAuthProvidersCreateAndReuseIdentity(t *testing.T) {
 }
 
 func TestOAuthRejectsUnverifiedEmailAndCollision(t *testing.T) {
-	for _, provider := range []string{"google", "github"} {
+	for _, provider := range []string{"google", "github", "discord"} {
 		t.Run(provider, func(t *testing.T) {
 			testDB(t)
 			configureOAuth(t, false)

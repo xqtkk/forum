@@ -38,9 +38,9 @@ func setPagination(data map[string]interface{}, r *http.Request, page, total int
 	}
 }
 func ProfileHandler(w http.ResponseWriter, r *http.Request) {
-	cookie, _ := GetSessionID(w, r)
-	viewer, loggedIn := lookupSessionRequest(r, cookie.Value)
-	target := viewer.ID
+	v := currentViewer(r)
+	loggedIn := v.LoggedIn
+	target := v.ID
 	if raw := r.URL.Query().Get("id"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
 		if err != nil || parsed < 1 {
@@ -59,10 +59,13 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	own := loggedIn && viewer.ID == target
+	own := loggedIn && v.ID == target
 	if r.Method == http.MethodPost {
 		if !own {
 			ErrorHandler(w, "You can edit only your own profile", 403)
+			return
+		}
+		if refuseBanned(w, v) {
 			return
 		}
 		if action := r.URL.Query().Get("action"); action == "avatar" || action == "remove-avatar" {
@@ -83,7 +86,7 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			old, err := database.SetAvatar(db, viewer.ID, newPath)
+			old, err := database.SetAvatar(db, v.ID, newPath)
 			if err != nil {
 				if newPath != "" {
 					_ = os.Remove(newPath)
@@ -102,7 +105,7 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Invalid form", 400)
 			return
 		}
-		if err = database.UpdateBio(db, viewer.ID, strings.TrimSpace(r.FormValue("bio"))); err != nil {
+		if err = database.UpdateBio(db, v.ID, strings.TrimSpace(r.FormValue("bio"))); err != nil {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
@@ -117,14 +120,6 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		ErrorHandler(w, "Profile not found", 404)
 		return
-	}
-	role := ""
-	if loggedIn {
-		role, err = GetUserRole(db, viewer.ID)
-		if err != nil {
-			ErrorHandler(w, "Unable to read user", 500)
-			return
-		}
 	}
 	tab := r.URL.Query().Get("tab")
 	if tab != "comments" {
@@ -141,7 +136,13 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Unable to load comments", 500)
 		return
 	}
-	data := map[string]interface{}{"Username": viewer.Initial, "Avatar": viewer.AvatarPath, "Profile": profile, "Own": own, "LoggedIn": loggedIn, "Moder": role == "moderator", "Admin": role == "admin", "Posts": posts, "Comments": comments, "Tab": tab, "GoogleEnabled": oauthConfigured("google"), "GitHubEnabled": oauthConfigured("github")}
+	data, err := pageData(db, v)
+	if err != nil {
+		ErrorHandler(w, "Unable to load the page", 500)
+		return
+	}
+	data["Profile"], data["Own"], data["Posts"], data["Comments"], data["Tab"] = profile, own, posts, comments, tab
+	data["GoogleEnabled"], data["GitHubEnabled"], data["DiscordEnabled"] = oauthConfigured("google"), oauthConfigured("github"), oauthConfigured("discord")
 	total := profile.PostCount
 	if tab == "comments" {
 		total = profile.CommentCount
@@ -150,12 +151,12 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 	if own {
 		var email string
 		var verified bool
-		if err = db.QueryRow("SELECT email,email_verified FROM users WHERE id=?", viewer.ID).Scan(&email, &verified); err != nil {
+		if err = db.QueryRow("SELECT email,email_verified FROM users WHERE id=?", v.ID).Scan(&email, &verified); err != nil {
 			ErrorHandler(w, "Unable to read account", 500)
 			return
 		}
 		data["AccountEmail"], data["EmailVerified"] = email, verified
-		rows, e := db.Query("SELECT provider FROM oauth_accounts WHERE user_id=?", viewer.ID)
+		rows, e := db.Query("SELECT provider FROM oauth_accounts WHERE user_id=?", v.ID)
 		if e != nil {
 			ErrorHandler(w, "Unable to read connections", 500)
 			return
@@ -172,12 +173,5 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 		data["Notice"] = map[string]string{"linked": "Provider connected successfully.", "verification": "Verification email requested. Check your inbox.", "password": "Password updated.", "avatar": "Avatar updated."}[r.URL.Query().Get("notice")]
 	}
-	tmpl, err := parsePage("profile.html")
-	if err != nil {
-		ErrorHandler(w, "Template error", 500)
-		return
-	}
-	if err = executeTemplate(w, tmpl, data); err != nil {
-		ErrorHandler(w, "Unable to render profile", 500)
-	}
+	renderPage(w, "profile.html", data)
 }

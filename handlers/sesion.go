@@ -52,9 +52,12 @@ func GetSessionID(w http.ResponseWriter, r *http.Request) (*http.Cookie, error) 
 }
 
 type sessionUser struct {
-	ID         int
-	Initial    string
-	AvatarPath string
+	ID          int
+	Initial     string
+	AvatarPath  string
+	Name        string
+	Role        string
+	BannedUntil string // UTC "2006-01-02 15:04:05"; empty when not banned
 }
 
 func lookupSession(token string) (sessionUser, bool) { return lookupSessionRequest(nil, token) }
@@ -66,10 +69,11 @@ func lookupSessionRequest(r *http.Request, token string) (sessionUser, bool) {
 	defer release()
 	var user sessionUser
 	var username string
-	err = db.QueryRow(`SELECT u.id,u.username,u.avatar_path FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.session_id=? AND s.expires_at>CURRENT_TIMESTAMP`, token).Scan(&user.ID, &username, &user.AvatarPath)
+	err = db.QueryRow(`SELECT u.id,u.username,u.avatar_path,u.role,CASE WHEN u.banned_until>CURRENT_TIMESTAMP THEN u.banned_until ELSE '' END FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.session_id=? AND s.expires_at>CURRENT_TIMESTAMP`, token).Scan(&user.ID, &username, &user.AvatarPath, &user.Role, &user.BannedUntil)
 	if err != nil {
 		return sessionUser{}, false
 	}
+	user.Name = username
 	for _, initial := range username {
 		user.Initial = strings.ToUpper(string(initial))
 		break

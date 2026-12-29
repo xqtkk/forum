@@ -24,6 +24,10 @@ $githubID = (Read-Host 'GitHub Client ID (optional)').Trim()
 $githubSecret = $null
 if ($githubID) { $githubSecret = Read-OptionalSecret 'GitHub Client Secret' }
 
+$discordID = (Read-Host 'Discord Client ID (optional)').Trim()
+$discordSecret = $null
+if ($discordID) { $discordSecret = Read-OptionalSecret 'Discord Client Secret' }
+
 $smtpHost = (Read-Host 'SMTP host (smtp.gmail.com for Gmail; blank for local mail files)').Trim()
 $smtpPort = '587'
 $smtpUser = ''
@@ -45,6 +49,8 @@ New-Item -ItemType Directory -Force -Path $secretDir | Out-Null
     GoogleClientSecret = $googleSecret
     GitHubClientID = $githubID
     GitHubClientSecret = $githubSecret
+    DiscordClientID = $discordID
+    DiscordClientSecret = $discordSecret
     SMTPHost = $smtpHost
     SMTPPort = $smtpPort
     SMTPUser = $smtpUser

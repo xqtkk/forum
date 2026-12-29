@@ -7,301 +7,146 @@ import (
 	"strings"
 )
 
+// ShowPromotionFormHandler shows the "become a moderator" request form.
 func ShowPromotionFormHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверяем, что пользователь авторизован
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	// Получаем данные из сессии
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
+	v, ok := signedInViewer(w, r)
+	if !ok {
 		return
 	}
-	userID := sessionUser.ID
 	db, release, err := requestDB(r)
 	if err != nil {
 		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
 		return
 	}
-
 	defer release()
-	var role string
-	role, err = GetUserRole(db, userID)
+	data, err := pageData(db, v)
 	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 		return
 	}
-	Moders := false
-	if role == "moderator" || role == "admin" {
-		Moders = true
-	}
-
-	admin := false
-	if role == "admin" {
-		admin = true
-	}
-
-	// Загружаем шаблон для формы подачи заявки
-	tmpl, err := parsePage("formoder.html")
-	if err != nil {
-		ErrorHandler(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	// Передаем данные в шаблон (например, имя пользователя)
-	data := map[string]interface{}{
-		"Username": username,
-		"Avatar":   sessionUser.AvatarPath,
-		"Moder":    Moders,
-		"Admin":    admin,
-	}
-
-	// Отображаем шаблон
-	err = executeTemplate(w, tmpl, data)
-	if err != nil {
-		ErrorHandler(w, "Failed to render template", http.StatusInternalServerError)
-		return
-	}
+	renderPage(w, "formoder.html", data)
 }
 
+// SubmitPromotionRequestHandler files a request for the moderator role.
 func SubmitPromotionRequestHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		ErrorHandler(w, "Method not allowed", 405)
+		ErrorHandler(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	// Проверяем, что пользователь авторизован
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	// Получаем данные из сессии
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
+	v, ok := signedInViewer(w, r)
+	if !ok {
 		return
 	}
-
-	// Извлекаем информацию из формы
+	if refuseBanned(w, v) {
+		return
+	}
+	if v.IsStaff() {
+		ErrorHandler(w, "You already have a staff role", http.StatusConflict)
+		return
+	}
 	reason := strings.TrimSpace(r.FormValue("reason"))
 	if reason == "" || len([]rune(reason)) > 2000 {
-		ErrorHandler(w, "Причина не может быть пустой", http.StatusBadRequest)
+		ErrorHandler(w, "Tell the administrator why you want to moderate (up to 2,000 characters)", http.StatusBadRequest)
 		return
 	}
-	userID := sessionUser.ID
-	// Получаем ID пользователя из базы данных
 	db, release, err := requestDB(r)
 	if err != nil {
 		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
 		return
 	}
 	defer release()
-	var role string
-	role, err = GetUserRole(db, userID)
+	status, err := database.GetPromotionStatus(db, v.ID)
 	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
+		ErrorHandler(w, "Unable to check your request", http.StatusInternalServerError)
 		return
 	}
-	Moders := false
-	if role == "moderator" || role == "admin" {
-		Moders = true
-	}
-
-	admin := false
-	if role == "admin" {
-		admin = true
-	}
-
-	// Сохраняем заявку на повышение в базе данных
-	_, err = db.Exec(`INSERT INTO promotion_requests (user_id, reason, status) VALUES (?, ?, 'pending')`, userID, reason)
-	if err != nil {
-		ErrorHandler(w, "Ошибка при подаче заявки", http.StatusInternalServerError)
+	if status == "pending" {
+		ErrorHandler(w, "Your request is already waiting for the administrator", http.StatusConflict)
 		return
 	}
-	data := map[string]interface{}{
-		"Username": username,
-		"Avatar":   sessionUser.AvatarPath,
-		"Moders":   Moders,
-		"Admin":    admin,
-	}
-	// Загружаем шаблон с подтверждением подачи заявки
-	tmpl, err := parsePage("formoders.html")
-	if err != nil {
-		ErrorHandler(w, err.Error(), http.StatusInternalServerError)
+	if _, err = db.Exec(`INSERT INTO promotion_requests (user_id, reason, status) VALUES (?, ?, 'pending')`, v.ID, reason); err != nil {
+		ErrorHandler(w, "Unable to save your request", http.StatusInternalServerError)
 		return
 	}
-
-	// Отображаем шаблон подтверждения
-	err = executeTemplate(w, tmpl, data)
+	data, err := pageData(db, v)
 	if err != nil {
-		ErrorHandler(w, "Failed to render template", http.StatusInternalServerError)
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 		return
 	}
+	renderPage(w, "formoders.html", data)
 }
 
-func AdminPromotionRequestsHandler(w http.ResponseWriter, r *http.Request) {
-	// Проверяем, что пользователь авторизован как админ
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+// adminOnly opens the database for an administrator's request. Guests go to
+// the login page; other users get 403. The caller must call release.
+func adminOnly(w http.ResponseWriter, r *http.Request) (viewer, *dbHandle, bool) {
+	v, ok := signedInViewer(w, r)
+	if !ok {
+		return v, nil, false
 	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	username := sessionUser.Initial
-	UserID := sessionUser.ID
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
+	if !v.IsAdmin() {
+		ErrorHandler(w, "Only the administrator can open this page", http.StatusForbidden)
+		return v, nil, false
 	}
-
-	// Извлекаем заявки из базы данных
 	db, release, err := requestDB(r)
 	if err != nil {
 		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-		return
+		return v, nil, false
 	}
-	defer release()
+	return v, &dbHandle{DB: db, release: release}, true
+}
 
-	role, err := GetUserRole(db, UserID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
+// AdminPromotionRequestsHandler lists pending moderator requests.
+func AdminPromotionRequestsHandler(w http.ResponseWriter, r *http.Request) {
+	v, h, ok := adminOnly(w, r)
+	if !ok {
 		return
 	}
-	if role != "admin" {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-
-	requests, err := database.GetPendingPromotionRequests(db)
+	defer h.release()
+	requests, err := database.GetPendingPromotionRequests(h.DB)
 	if err != nil {
 		ErrorHandler(w, "Error fetching requests", http.StatusInternalServerError)
 		return
 	}
-	data := map[string]interface{}{
-		"Username": username,
-		"Avatar":   sessionUser.AvatarPath,
-		"Requests": requests,
-		"Admin":    true,
-	}
-	// Загружаем шаблон и передаем данные
-	tmpl, err := parsePage("admin_promotion_requests.html")
+	data, err := pageData(h.DB, v)
 	if err != nil {
-		ErrorHandler(w, err.Error(), http.StatusInternalServerError)
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 		return
 	}
-
-	err = executeTemplate(w, tmpl, data)
-	if err != nil {
-		ErrorHandler(w, "Failed to render template", http.StatusInternalServerError)
-		return
-	}
+	data["Requests"] = requests
+	renderPage(w, "admin_promotion_requests.html", data)
 }
 
+func answerPromotionRequest(w http.ResponseWriter, r *http.Request, approve bool) {
+	if r.Method != http.MethodPost {
+		ErrorHandler(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	_, h, ok := adminOnly(w, r)
+	if !ok {
+		return
+	}
+	defer h.release()
+	requestID, err := strconv.Atoi(r.FormValue("request_id"))
+	if err != nil {
+		ErrorHandler(w, "Invalid request ID", http.StatusBadRequest)
+		return
+	}
+	if approve {
+		err = database.ApprovePromotionRequest(h.DB, requestID)
+	} else {
+		err = database.DenyPromotionRequest(h.DB, requestID)
+	}
+	if err != nil {
+		ErrorHandler(w, "This request was already answered or does not exist", http.StatusConflict)
+		return
+	}
+	http.Redirect(w, r, "/requests", http.StatusFound)
+}
+
+// ApproveRequestHandler makes the requesting user a moderator.
 func ApproveRequestHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		ErrorHandler(w, "Method not allowed", 405)
-		return
-	}
-	// Проверяем, что пользователь авторизован как админ
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	UserID := sessionUser.ID
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-
-	// Извлекаем ID заявки
-	requestID, err := strconv.Atoi(r.FormValue("request_id"))
-	if err != nil {
-		ErrorHandler(w, "Invalid request ID", http.StatusBadRequest)
-		return
-	}
-
-	// Обрабатываем заявку
-	db, release, err := requestDB(r)
-	if err != nil {
-		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-		return
-	}
-	defer release()
-	role, err := GetUserRole(db, UserID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-		return
-	}
-	if role != "admin" {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-	err = database.ApprovePromotionRequest(db, requestID)
-	if err != nil {
-		ErrorHandler(w, "Error approving request", http.StatusInternalServerError)
-		return
-	}
-
-	// Перенаправляем обратно на страницу заявок
-	http.Redirect(w, r, "/requests", http.StatusFound)
+	answerPromotionRequest(w, r, true)
 }
 
-func DenyRequestHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		ErrorHandler(w, "Method not allowed", 405)
-		return
-	}
-	// Проверяем, что пользователь авторизован как админ
-	sessionID, err := GetSessionID(w, r)
-	if err != nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
-	}
-
-	sessionUser, loggedIn := lookupSessionRequest(r, sessionID.Value)
-	UserID := sessionUser.ID
-	if !loggedIn {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-
-	// Извлекаем ID заявки
-	requestID, err := strconv.Atoi(r.FormValue("request_id"))
-	if err != nil {
-		ErrorHandler(w, "Invalid request ID", http.StatusBadRequest)
-		return
-	}
-
-	// Обрабатываем заявку
-	db, release, err := requestDB(r)
-	if err != nil {
-		ErrorHandler(w, "Database connection error", http.StatusInternalServerError)
-		return
-	}
-	defer release()
-
-	role, err := GetUserRole(db, UserID)
-	if err != nil {
-		ErrorHandler(w, "Error fetching user role", http.StatusInternalServerError)
-		return
-	}
-	if role != "admin" {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-
-	err = database.DenyPromotionRequest(db, requestID)
-	if err != nil {
-		ErrorHandler(w, "Error denying request", http.StatusInternalServerError)
-		return
-	}
-
-	// Перенаправляем обратно на страницу заявок
-	http.Redirect(w, r, "/requests", http.StatusFound)
-}
+// DenyRequestHandler declines a moderator request.
+func DenyRequestHandler(w http.ResponseWriter, r *http.Request) { answerPromotionRequest(w, r, false) }

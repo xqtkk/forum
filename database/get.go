@@ -15,6 +15,7 @@ type Comment struct {
 	UserID       int
 	Author       string
 	AuthorAvatar string
+	AuthorRole   string
 	Content      string
 	CreatedAt    string
 	LikeCount    int
@@ -39,6 +40,7 @@ type Post struct {
 	AuthorID     int
 	Author       string
 	AuthorAvatar string
+	AuthorRole   string
 	Category     string
 	CategoryIDs  []int
 	LikeCount    int
@@ -50,6 +52,7 @@ type Post struct {
 	CommentCount int
 	Edited       bool
 	Status       string // "published" or "pending" (awaiting moderator approval)
+	Bookmarked   bool
 	// ContentHTML is Content with @mentions linked; filled in by the handler.
 	ContentHTML template.HTML
 }
@@ -92,16 +95,19 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			COALESCE((SELECT reaction_type FROM post_reactions WHERE post_id=p.id AND user_id=?), '') AS reaction,
 			COALESCE(u.avatar_path, ''),
 			p.status,
-			p.updated_at IS NOT NULL
+			p.updated_at IS NOT NULL,
+			CAST(p.created_at AS TEXT),
+			COALESCE(u.role, ''),
+			EXISTS(SELECT 1 FROM bookmarks b WHERE b.post_id=p.id AND b.user_id=?)
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id 
 		WHERE p.id = ?`
 
 	// Выполняем запрос
-	row := db.QueryRow(query, userID, postID)
+	row := db.QueryRow(query, userID, userID, postID)
 
 	// Проверяем ошибку при сканировании
-	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited)
+	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited, &post.CreatedAt, &post.AuthorRole, &post.Bookmarked)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return post, fmt.Errorf("post with ID %d not found", postID)
@@ -132,7 +138,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			c.post_id, 
 			c.user_id, 
 			c.content, 
-			c.created_at, 
+			CAST(c.created_at AS TEXT), 
 			c.liked AS like_count, 
 			c.disliked AS dislike_count, 
 		 COALESCE((SELECT reaction_type FROM comment_reactions WHERE comment_id=c.id AND user_id=?), ''),
@@ -140,7 +146,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 		 COALESCE(u.avatar_path, ''),
 		 COALESCE(c.parent_id, 0),
 		 COALESCE(c.reply_to_id, 0),
-		 c.updated_at IS NOT NULL
+		 c.updated_at IS NOT NULL,
+		 COALESCE(u.role, '')
 		FROM comments c
 		LEFT JOIN users u ON c.user_id = u.id
 		WHERE c.post_id = ?
@@ -157,7 +164,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	var all []Comment
 	for rows.Next() {
 		var comment Comment
-		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited)
+		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited, &comment.AuthorRole)
 		if err != nil {
 			log.Printf("skipping comment due to error: %v", err) // Логируем ошибку, но не прерываем выполнение
 			continue
@@ -177,7 +184,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 func GetPostsByUserID(db *sql.DB, userID int) ([]Post, error) {
 	var posts []Post
 	query := `
-		SELECT p.id, p.title, p.content, COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),'') AS category, p.liked AS like_count, p.status
+		SELECT p.id, p.title, p.content, COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),'') AS category, p.liked AS like_count, p.status, CAST(p.created_at AS TEXT)
         FROM posts p
         WHERE p.author_id = ?
         ORDER BY p.created_at DESC, p.id DESC`
@@ -190,7 +197,7 @@ func GetPostsByUserID(db *sql.DB, userID int) ([]Post, error) {
 
 	for rows.Next() {
 		var post Post
-		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.LikeCount, &post.Status)
+		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.LikeCount, &post.Status, &post.CreatedAt)
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +217,7 @@ func GetLikedPostsByUserID(db *sql.DB, userID int) ([]Post, error) {
 	query := `
 		SELECT 
 			p.id, p.title, p.content, COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),'') AS category, 
-			u.username AS author
+			u.username AS author, CAST(p.created_at AS TEXT)
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id
 		INNER JOIN post_reactions pr ON p.id = pr.post_id
@@ -226,7 +233,7 @@ func GetLikedPostsByUserID(db *sql.DB, userID int) ([]Post, error) {
 
 	for rows.Next() {
 		var post Post
-		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.Author)
+		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.Author, &post.CreatedAt)
 		if err != nil {
 			return nil, err
 		}

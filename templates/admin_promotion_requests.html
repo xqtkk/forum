@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Applications for promotion to moderator</title>
-<link rel="stylesheet" href="/static/app.css?v=7"><script src="/static/theme.js?v=7"></script><script src="/static/app.js?v=7" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/theme.js?v=8"></script><script src="/static/app.js?v=8" defer></script></head>
 <body class="page-admin-promotion-requests">
 {{template "site-header" .}}
 <main>
@@ -28,7 +28,7 @@
                 <td>{{.UserID}}</td>
                 <td>{{.Username}}</td>
                 <td>{{.Reason}}</td>
-                <td>{{.Created.Format "02 Jan 2006 15:04"}}</td>
+                <td>{{when .Created}}</td>
                 <td>
                     <div class="action-buttons">
                         <form action="/approve-request" method="POST" >

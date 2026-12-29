@@ -107,3 +107,19 @@ document.querySelectorAll('form').forEach(form=>{
  });
  chips.addEventListener('change',()=>{if(note&&chips.querySelector('input:checked')){note.remove();note=null;}});
 });
+// Times come from the server in UTC: show the exact time in the reader's own
+// time zone on hover and keep "5 minutes ago" texts fresh.
+(function(){
+ const times=document.querySelectorAll('time.when[datetime]');
+ if(!times.length)return;
+ const exact=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+ const day=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'});
+ const full=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
+ const ago=(date)=>{const s=Math.max(0,(Date.now()-date)/1000);
+  if(s<60)return'just now';const m=Math.floor(s/60);if(m<60)return m===1?'1 minute ago':m+' minutes ago';
+  const h=Math.floor(m/60);if(h<24)return h===1?'1 hour ago':h+' hours ago';if(h<48)return'yesterday';
+  const d=Math.floor(h/24);if(d<30)return d+' days ago';
+  return(date.getFullYear()===new Date().getFullYear()?day:full).format(date);};
+ const update=()=>times.forEach(t=>{const date=new Date(t.getAttribute('datetime'));if(isNaN(date))return;t.textContent=ago(date);t.title=exact.format(date);});
+ update();setInterval(update,60000);
+})();

@@ -33,6 +33,9 @@ type oauthSettings struct {
 	ClientID, ClientSecret, RedirectURL string
 	AuthURL, TokenURL                   string
 	Scopes                              []string
+	// BasicAuth sends the client credentials with HTTP Basic auth instead of
+	// the form body (Discord asks for that).
+	BasicAuth bool
 }
 
 func oauthConfig(provider string) (oauthSettings, error) {
@@ -59,6 +62,10 @@ func oauthConfig(provider string) (oauthSettings, error) {
 	case "github":
 		cfg.AuthURL, cfg.TokenURL = "https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token"
 		cfg.Scopes = []string{"read:user", "user:email"}
+	case "discord":
+		cfg.AuthURL, cfg.TokenURL = "https://discord.com/oauth2/authorize", "https://discord.com/api/oauth2/token"
+		cfg.Scopes = []string{"identify", "email"}
+		cfg.BasicAuth = true
 	default:
 		return oauthSettings{}, errors.New("Unknown identity provider")
 	}
@@ -104,8 +111,10 @@ func (c oauthSettings) exchange(ctx context.Context, client *http.Client, code, 
 		"code":          {code},
 		"redirect_uri":  {c.RedirectURL},
 		"client_id":     {c.ClientID},
-		"client_secret": {c.ClientSecret},
 		"code_verifier": {verifier},
+	}
+	if !c.BasicAuth {
+		form.Set("client_secret", c.ClientSecret)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -113,6 +122,9 @@ func (c oauthSettings) exchange(ctx context.Context, client *http.Client, code, 
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
+	if c.BasicAuth {
+		req.SetBasicAuth(url.QueryEscape(c.ClientID), url.QueryEscape(c.ClientSecret))
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -136,10 +148,12 @@ func (c oauthSettings) exchange(ctx context.Context, client *http.Client, code, 
 	return token.AccessToken, nil
 }
 
-func GoogleLogin(w http.ResponseWriter, r *http.Request)    { beginOAuth(w, r, "google") }
-func GitHubLogin(w http.ResponseWriter, r *http.Request)    { beginOAuth(w, r, "github") }
-func GoogleCallback(w http.ResponseWriter, r *http.Request) { finishOAuth(w, r, "google") }
-func GitHubCallback(w http.ResponseWriter, r *http.Request) { finishOAuth(w, r, "github") }
+func GoogleLogin(w http.ResponseWriter, r *http.Request)     { beginOAuth(w, r, "google") }
+func GitHubLogin(w http.ResponseWriter, r *http.Request)     { beginOAuth(w, r, "github") }
+func GoogleCallback(w http.ResponseWriter, r *http.Request)  { finishOAuth(w, r, "google") }
+func GitHubCallback(w http.ResponseWriter, r *http.Request)  { finishOAuth(w, r, "github") }
+func DiscordLogin(w http.ResponseWriter, r *http.Request)    { beginOAuth(w, r, "discord") }
+func DiscordCallback(w http.ResponseWriter, r *http.Request) { finishOAuth(w, r, "discord") }
 
 func oauthCookie(r *http.Request, provider, value string, age int) *http.Cookie {
 	return &http.Cookie{Name: "oauth_" + provider, Value: value, Path: "/", HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode, MaxAge: age}
@@ -158,7 +172,7 @@ func ConnectOAuthHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	provider := r.URL.Query().Get("provider")
-	if provider != "google" && provider != "github" {
+	if provider != "google" && provider != "github" && provider != "discord" {
 		ErrorHandler(w, "Unknown provider", 400)
 		return
 	}
@@ -327,6 +341,21 @@ func fetchIdentity(ctx context.Context, client *http.Client, token, provider str
 		result.Subject = info.Sub
 		result.Email = info.Email
 		result.Name = info.Name
+	} else if provider == "discord" {
+		var info struct {
+			ID         string `json:"id"`
+			Username   string `json:"username"`
+			GlobalName string `json:"global_name"`
+			Email      string `json:"email"`
+			Verified   bool   `json:"verified"`
+		}
+		if err := getProviderJSON(ctx, client, token, "https://discord.com/api/users/@me", &info); err != nil {
+			return result, errors.New("Unable to fetch your Discord profile. Please try again.")
+		}
+		if info.ID == "" || info.Email == "" || !info.Verified {
+			return result, errors.New("A verified Discord email address is required.")
+		}
+		result.Subject, result.Email, result.Name = info.ID, info.Email, info.Username
 	} else {
 		var info struct {
 			ID    int64

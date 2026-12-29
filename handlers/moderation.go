@@ -10,10 +10,12 @@ import (
 // Moderators and administrators approve or reject posts; only the
 // administrator changes the pre-moderation mode.
 func ModerationHandler(w http.ResponseWriter, r *http.Request) {
-	cookie, _ := GetSessionID(w, r)
-	viewer, ok := lookupSessionRequest(r, cookie.Value)
+	v, ok := signedInViewer(w, r)
 	if !ok {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	if !v.IsStaff() {
+		ErrorHandler(w, "Only moderators and administrators can open the moderation queue", http.StatusForbidden)
 		return
 	}
 	db, release, err := requestDB(r)
@@ -22,21 +24,12 @@ func ModerationHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	role, err := GetUserRole(db, viewer.ID)
-	if err != nil {
-		ErrorHandler(w, "Unable to check permissions", http.StatusInternalServerError)
-		return
-	}
-	if role != "moderator" && role != "admin" {
-		ErrorHandler(w, "Only moderators and administrators can open the moderation queue", http.StatusForbidden)
-		return
-	}
 
 	switch r.Method {
 	case http.MethodPost:
 		action := r.URL.Query().Get("action")
 		if action == "mode" {
-			if role != "admin" {
+			if !v.IsAdmin() {
 				ErrorHandler(w, "Only the administrator can change pre-moderation", http.StatusForbidden)
 				return
 			}
@@ -85,23 +78,13 @@ func ModerationHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Unable to read settings", http.StatusInternalServerError)
 			return
 		}
-		tmpl, err := parsePage("moderation.html")
+		data, err := pageData(db, v)
 		if err != nil {
-			ErrorHandler(w, "Template error", http.StatusInternalServerError)
+			ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 			return
 		}
-		data := map[string]interface{}{
-			"Username":      viewer.Initial,
-			"Avatar":        viewer.AvatarPath,
-			"Moder":         true,
-			"Admin":         role == "admin",
-			"Queue":         queue,
-			"Mode":          mode,
-			"NewcomerPosts": database.NewcomerPostLimit,
-		}
-		if err = executeTemplate(w, tmpl, data); err != nil {
-			ErrorHandler(w, "Unable to render the queue", http.StatusInternalServerError)
-		}
+		data["Queue"], data["Mode"], data["NewcomerPosts"] = queue, mode, database.NewcomerPostLimit
+		renderPage(w, "moderation.html", data)
 	default:
 		ErrorHandler(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}

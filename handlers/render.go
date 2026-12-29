@@ -15,6 +15,9 @@ func parsePage(name string) (*template.Template, error) {
 }
 
 var templateFuncs = template.FuncMap{
+	"when":  timeTag,
+	"plain": plainText,
+	"until": formatUTC,
 	// dict builds a map from key/value pairs, for passing several values to a sub-template.
 	"dict": func(pairs ...interface{}) (map[string]interface{}, error) {
 		if len(pairs)%2 != 0 {
