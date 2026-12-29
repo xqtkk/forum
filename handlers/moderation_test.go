@@ -99,7 +99,7 @@ func TestFeedSearchAndSortLinks(t *testing.T) {
 	db.Close()
 	w := getPage(HomeHandler, "/?q=alpha&sort=top", nil)
 	body := w.Body.String()
-	if w.Code != 200 || !strings.Contains(body, "Alpha &lt;b&gt;post&lt;/b&gt;") || strings.Contains(body, ">Beta<") {
+	if w.Code != 200 || !strings.Contains(body, "<mark>Alpha</mark> &lt;b&gt;post&lt;/b&gt;") || strings.Contains(body, ">Beta<") {
 		t.Fatalf("search results wrong: %d", w.Code)
 	}
 	if !strings.Contains(body, `href="/?category_id=2&amp;q=alpha&amp;sort=top"`) {

@@ -171,7 +171,8 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 			data["Connected"+strings.ToUpper(provider[:1])+provider[1:]] = true
 		}
 		rows.Close()
-		data["Notice"] = map[string]string{"linked": "Provider connected successfully.", "verification": "Verification email requested. Check your inbox.", "password": "Password updated.", "avatar": "Avatar updated."}[r.URL.Query().Get("notice")]
+		data["Notice"] = map[string]string{"linked": "Provider connected successfully.", "verification": "Verification email requested. Check your inbox.", "password": "Password updated.", "avatar": "Avatar updated.", "email-sent": "We sent a confirmation link to the new address. Your email changes when you open it."}[r.URL.Query().Get("notice")]
+		data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
 	}
 	renderPage(w, "profile.html", data)
 }

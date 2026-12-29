@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>View Post</title>
-<link rel="stylesheet" href="/static/app.css?v=8"><script src="/static/theme.js?v=8"></script><script src="/static/app.js?v=8" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
@@ -77,7 +77,7 @@
             <p class="muted">Comments open once the post is approved.</p>
             {{else if .LoggedIn}}
             <form method="post" action="/post?action=comment&id={{.Post.ID}}" class="comment-form">
-                <label for="comment-content" class="form-label">Your comment</label><textarea id="comment-content" name="content" maxlength="5000" placeholder="Add a comment..." required></textarea>
+                <label for="comment-content" class="form-label">Your comment</label><textarea id="comment-content" name="content" maxlength="5000" placeholder="Add a comment..." required data-preview data-draft="comment-{{.Post.ID}}"></textarea>
                 <button type="submit" class="comment-button">Post Comment</button>
             </form>
             {{else}}
@@ -104,14 +104,14 @@
         <details class="comment-editor reply-editor"><summary class="reply-button" title="Reply"><span class="icon icon-reply" aria-hidden="true"></span>Reply</summary>
         <form method="post" action="/post?action=comment&id={{$root.Post.ID}}&parent={{$c.ID}}" class="reply-form">
             <label for="reply-{{$c.ID}}" class="visually-hidden">Reply to {{$c.Author}}</label>
-            <textarea id="reply-{{$c.ID}}" name="content" maxlength="5000" placeholder="Reply to {{$c.Author}}…" required></textarea>
+            <textarea id="reply-{{$c.ID}}" name="content" maxlength="5000" placeholder="Reply to {{$c.Author}}…" required data-preview data-draft="reply-{{$c.ID}}"></textarea>
             <div class="editor-actions"><button type="submit" class="primary">Reply</button><button type="button" data-cancel-editor>Cancel</button></div>
         </form></details>
         {{if eq $c.UserID $root.SessionUserID}}
         <details class="comment-editor"><summary class="edit-button icon-button" aria-label="Edit comment" title="Edit"><span class="icon icon-edit" aria-hidden="true"></span></summary>
         <form method="post" action="/comment?id={{$c.ID}}&action=update" data-confirm="Save changes to this comment?">
             <label for="edit-comment-{{$c.ID}}">Edit your comment</label>
-            <textarea id="edit-comment-{{$c.ID}}" name="content" maxlength="5000" required>{{$c.Content}}</textarea>
+            <textarea id="edit-comment-{{$c.ID}}" name="content" maxlength="5000" required data-preview>{{$c.Content}}</textarea>
             <div class="editor-actions"><button type="submit" class="update-button">Confirm update</button><button type="button" data-cancel-editor>Cancel</button></div>
         </form></details>
         {{end}}

@@ -251,3 +251,55 @@ html[data-theme=dark] body :is(.feed-hero,.discussion-feed,.category-sidebar,.au
 [data-theme=dark] .bookmark-button[aria-pressed=true]{background:var(--accent)!important;color:#0d1712!important}
 [data-theme=dark] .code-block{background:#0f1512;border-color:var(--line)}
 @media(max-width:680px){.suspended-banner{width:calc(100% - 36px)}}
+/* Account settings */
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0 18px}
+.settings-panel{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
+.settings-panel summary{cursor:pointer;font-weight:600;padding:2px 0}
+.settings-panel form{margin-top:10px}
+.profile-settings h3{font-size:14px;margin:6px 0 8px}
+.danger-zone{margin-top:18px;border-color:#ead8d1}
+.danger-zone summary{color:var(--danger)}
+/* Moderation log */
+.page-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.audit-filter select{min-width:220px}
+.audit-table td:first-child{white-space:nowrap;color:var(--muted)}
+.audit-action{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;background:var(--tint);color:var(--ink);white-space:nowrap}
+:is(.audit-post_deleted,.audit-comment_deleted,.audit-user_suspended,.audit-post_rejected,.audit-category_deleted,.audit-account_deleted){background:#fbefeb;color:#7a2f2a}
+/* Editor: write / preview */
+.editor-tabs{display:flex;align-items:center;gap:4px;margin-bottom:6px}
+.editor-tab{background:transparent;border:1px solid transparent;border-radius:7px;padding:4px 10px;font-size:12px;color:var(--muted);cursor:pointer}
+.editor-tab[aria-selected=true]{border-color:var(--line);background:var(--card);color:var(--ink);font-weight:600}
+.editor-help{margin-left:auto;font-size:11px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.preview-pane{min-height:96px;border:1px dashed var(--line);border-radius:8px;padding:10px 12px;background:var(--card);overflow-wrap:anywhere}
+.preview-pane code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.88em;background:var(--tint);padding:1px 5px;border-radius:4px}
+.preview-pane a{color:var(--accent);text-decoration:underline}
+.draft-hint{color:var(--accent)}
+/* Search highlight */
+mark{background:#f6e7a9;color:inherit;border-radius:3px;padding:0 2px}
+/* Statistics */
+.stat-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:12px;margin:16px 0 26px}
+.stat-tile{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card)}
+.stat-label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.stat-tile strong{font-size:30px;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.stat-note{font-size:12px;color:var(--muted)}
+a.stat-note{color:var(--accent)}
+.chart-grid-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.chart-card{margin:0;border:1px solid var(--line);border-radius:12px;padding:12px 14px 6px;background:var(--card)}
+.chart-card figcaption{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted);margin-bottom:4px}
+.chart-card figcaption strong{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
+.bar-chart{width:100%;height:auto;display:block}
+.chart-bar{fill:var(--accent)}
+.chart-mark:hover .chart-bar{fill:var(--accent-dark)}
+.chart-hit{fill:transparent}
+.chart-mark:hover .chart-hit{fill:var(--tint)}
+.chart-grid{stroke:var(--line);stroke-dasharray:2 4}
+.chart-baseline{stroke:var(--line)}
+.chart-axis{font-size:12px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.chart-table{margin:16px 0}
+.chart-table summary{cursor:pointer;color:var(--accent);font-size:13px}
+.chart-table td,.chart-table th{font-variant-numeric:tabular-nums}
+[data-theme=dark] mark{background:#5b4c16;color:#fff3c4}
+[data-theme=dark] .danger-zone{border-color:#553230}
+[data-theme=dark] :is(.audit-post_deleted,.audit-comment_deleted,.audit-user_suspended,.audit-post_rejected,.audit-category_deleted,.audit-account_deleted){background:#3a2321;color:#f3b3ab}
+[data-theme=dark] .chart-mark:hover .chart-bar{fill:#a9d8bd}
+.audit-table{width:100%}

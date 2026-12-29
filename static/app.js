@@ -16,11 +16,24 @@ document.querySelectorAll('.site-nav a').forEach(link => {
 const notificationBadge=document.querySelector('[data-notification-count]');
 if(notificationBadge){
  const notificationLink=document.querySelector('[data-notification-link]');
+ const show=count=>{notificationBadge.hidden=count===0;notificationBadge.textContent=count>99?'99+':String(count);if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?`Notifications, ${count} unread`:'Notifications');}document.querySelector('.account-menu summary')?.setAttribute('aria-label',count?`Account menu, ${count} unread notifications`:'Account menu');};
  const refreshNotifications=async()=>{
   if(document.hidden)return;
-  try{const response=await fetch('/notifications/count',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)return;const data=await response.json();const count=Number(data.count)||0;notificationBadge.hidden=count===0;notificationBadge.textContent=count>99?'99+':String(count);if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?`Notifications, ${count} unread`:'Notifications');}document.querySelector('.account-menu summary')?.setAttribute('aria-label',count?`Account menu, ${count} unread notifications`:'Account menu');}catch{}
+  try{const response=await fetch('/notifications/count',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)return;const data=await response.json();show(Number(data.count)||0);}catch{}
  };
- refreshNotifications();window.setInterval(()=>{if(!document.hidden)refreshNotifications();},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshNotifications();});
+ // New notifications arrive over a server-sent event stream; polling is the
+ // fallback where streams are not available.
+ let stream=null,polling=null;
+ const startPolling=()=>{if(polling)return;refreshNotifications();polling=window.setInterval(()=>{if(!document.hidden)refreshNotifications();},15000);};
+ const openStream=()=>{
+  if(!('EventSource' in window)){startPolling();return;}
+  stream=new EventSource('/notifications/stream');
+  stream.onmessage=event=>{try{show(Number(JSON.parse(event.data).count)||0);}catch{}};
+  stream.addEventListener('signedout',()=>{stream.close();stream=null;});
+  stream.onerror=()=>{if(stream&&stream.readyState===EventSource.CLOSED){stream=null;startPolling();}};
+ };
+ openStream();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stream)refreshNotifications();});
 }
 document.querySelectorAll('form').forEach(form => {
  if (new URL(form.action).searchParams.get('action') === 'delete') {
@@ -123,3 +136,47 @@ document.querySelectorAll('form').forEach(form=>{
  const update=()=>times.forEach(t=>{const date=new Date(t.getAttribute('datetime'));if(isNaN(date))return;t.textContent=ago(date);t.title=exact.format(date);});
  update();setInterval(update,60000);
 })();
+
+// Browser storage can be missing or full; drafts are a convenience, so every
+// access is guarded.
+const store={
+ get(key){try{return window.localStorage.getItem('forum-draft:'+key);}catch{return null;}},
+ set(key,value){try{if(value)window.localStorage.setItem('forum-draft:'+key,value);else window.localStorage.removeItem('forum-draft:'+key);}catch{}},
+};
+// Drafts: text typed into a field with data-draft is kept until the form is sent.
+document.querySelectorAll('[data-draft]').forEach(field=>{
+ const key=field.dataset.draft;
+ const saved=store.get(key);
+ let hint=null;
+ if(saved&&!field.value){
+  field.value=saved;
+  if(field.tagName==='TEXTAREA'){hint=document.createElement('p');hint.className='field-hint draft-hint';hint.textContent='Restored your unsent draft.';field.after(hint);}
+ }
+ let timer=0;
+ field.addEventListener('input',()=>{window.clearTimeout(timer);timer=window.setTimeout(()=>store.set(key,field.value.trim()?field.value:''),400);});
+ field.form?.addEventListener('submit',()=>store.set(key,''));
+});
+// Preview: a Write / Preview switch above every field with data-preview. The
+// server renders the text exactly as it will appear once published.
+document.querySelectorAll('textarea[data-preview]').forEach((field,index)=>{
+ const bar=document.createElement('div');bar.className='editor-tabs';bar.setAttribute('role','tablist');
+ const pane=document.createElement('div');pane.className='preview-pane';pane.hidden=true;pane.id='preview-'+index;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-live','polite');
+ const tab=(label,active)=>{const b=document.createElement('button');b.type='button';b.className='editor-tab';b.textContent=label;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(active));return b;};
+ const write=tab('Write',true),preview=tab('Preview',false);
+ preview.setAttribute('aria-controls',pane.id);
+ const help=document.createElement('span');help.className='editor-help';help.textContent='**bold** *italic* `code` @name';
+ bar.append(write,preview,help);field.before(bar);field.after(pane);
+ const select=showPreview=>{write.setAttribute('aria-selected',String(!showPreview));preview.setAttribute('aria-selected',String(showPreview));field.hidden=showPreview;pane.hidden=!showPreview;};
+ write.addEventListener('click',()=>{select(false);field.focus();});
+ preview.addEventListener('click',async()=>{
+  select(true);pane.innerHTML='<p class="muted">Loading preview…</p>';
+  try{
+   const response=await fetch('/preview',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({content:field.value})});
+   if(!response.ok)throw new Error(String(response.status));
+   pane.innerHTML=await response.text();
+  }catch{pane.innerHTML='<p class="form-error">The preview could not be loaded. Your text is safe in the Write tab.</p>';}
+ });
+ field.form?.addEventListener('submit',()=>select(false));
+});
+// A select with data-autosubmit sends its form when changed (journal filter).
+document.querySelectorAll('select[data-autosubmit]').forEach(select=>select.addEventListener('change',()=>select.form.submit()));

@@ -5,7 +5,7 @@
  {{if .Username}}<a href="/my-posts">My posts</a><a href="/liked-posts">Liked</a><a href="/bookmarks">Bookmarks</a>
  {{if or .Moder .Moders .Admin}}{{else}}{{if and .Stat (not .Banned)}}<a href="/gomoder">Become a moderator</a>{{end}}{{end}}
  {{if or .Moder .Moders .Admin}}<a href="/moderation">Moderation</a>{{end}}
- {{if .Admin}}<a href="/reports">Reports</a><a href="/requests">Requests</a><a href="/categories">Categories</a><a href="/users">Users</a>{{end}}
+ {{if .Admin}}<a href="/reports">Reports</a><a href="/requests">Requests</a><a href="/categories">Categories</a><a href="/users">Users</a><a href="/audit">Log</a><a href="/stats">Stats</a>{{end}}
  </nav><div class="header-actions">
  <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch theme"><span class="icon icon-moon theme-icon-dark" aria-hidden="true"></span><span class="icon icon-sun theme-icon-light" aria-hidden="true"></span></button>
  {{if not .Banned}}<a href="/create-post" class="button primary small">+ New post</a>{{end}}

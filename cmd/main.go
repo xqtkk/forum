@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"forum/database"
 	"forum/handlers"
@@ -29,16 +30,51 @@ var clientLimits = struct {
 }{entries: make(map[string]clientLimit)}
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx); err != nil {
 		log.Fatal(err)
 	}
 }
+
+// healthcheck asks this machine's running server for /healthz and returns
+// the exit code Docker's HEALTHCHECK expects: 0 healthy, 1 not.
+func healthcheck() int {
+	addr := os.Getenv("FORUM_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:4000"
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 1
+	}
+	scheme := "https"
+	if os.Getenv("FORUM_HTTP") == "1" {
+		scheme = "http"
+	}
+	client := &http.Client{Timeout: 4 * time.Second, Transport: &http.Transport{
+		// Only ever talks to itself on the loopback address, where the
+		// certificate may be self-signed.
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
+	}}
+	response, err := client.Get(scheme + "://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		return 1
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
 func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("/static/", noCacheAssets(http.StripPrefix("/static/", http.FileServer(http.Dir("./static")))))
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
+	mux.HandleFunc("/healthz", handlers.HealthHandler)
 	routes := map[string]http.HandlerFunc{
 		"/": handlers.HomeHandler, "/register": handlers.RegisterHandler, "/login": handlers.LoginHandler, "/logout": handlers.LogoutHandler,
 		"/create-post": handlers.CreatePostHandler, "/edit-post": handlers.EditPostHandler, "/post": handlers.PostHandler, "/comment": handlers.CommentHandler,
@@ -48,6 +84,8 @@ func newMux() *http.ServeMux {
 		"/reports": handlers.ReportsHandler, "/moderation": handlers.ModerationHandler, "/categories": handlers.CategoryHandler, "/users": handlers.UserListHandler,
 		"/google/login": handlers.GoogleLogin, "/google/callback": handlers.GoogleCallback, "/callback": handlers.GoogleCallback, "/github/login": handlers.GitHubLogin, "/github/callback": handlers.GitHubCallback, "/discord/login": handlers.DiscordLogin, "/discord/callback": handlers.DiscordCallback,
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
+		"/account/password": handlers.ChangePasswordHandler, "/account/change-email": handlers.ChangeEmailHandler, "/confirm-email": handlers.ConfirmEmailHandler, "/account/delete": handlers.DeleteAccountHandler,
+		"/audit": handlers.AuditHandler, "/stats": handlers.StatsHandler, "/preview": handlers.PreviewHandler, "/notifications/stream": handlers.NotificationStreamHandler,
 	}
 	if handlers.DevMode() {
 		handlers.DevRoutes(mux)

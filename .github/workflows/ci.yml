@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Go tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"; echo "$unformatted"; exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+        env:
+          CGO_ENABLED: "1"
+      - name: Test
+        run: go test -count=1 ./...
+        env:
+          CGO_ENABLED: "1"
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t forum:ci .
+      - name: Start and check health
+        run: |
+          docker run -d --name forum -p 4000:4000 forum:ci
+          for i in $(seq 1 30); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' forum)"
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs forum
+          curl -fsSk https://localhost:4000/healthz
+          [ "$(docker inspect -f '{{.State.Health.Status}}' forum)" = healthy ]
