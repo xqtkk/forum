@@ -22,6 +22,7 @@ type Comment struct {
 	Reaction     string
 	ParentID     int
 	ReplyToID    int
+	Edited       bool
 	Replies      []Comment
 	// Quote of the reply this one answers (set only for a reply to a reply).
 	QuoteID     int
@@ -46,7 +47,15 @@ type Post struct {
 	Reaction     string
 	Comments     []Comment // Добавляем список комментариев
 	CreatedAt    string
+	CommentCount int
+	Edited       bool
+	Status       string // "published" or "pending" (awaiting moderator approval)
+	// ContentHTML is Content with @mentions linked; filled in by the handler.
+	ContentHTML template.HTML
 }
+
+// Pending reports whether the post still waits for a moderator.
+func (p Post) Pending() bool { return p.Status == StatusPending }
 
 func (p Post) HasCategory(id int) bool {
 	for _, categoryID := range p.CategoryIDs {
@@ -81,7 +90,9 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			COALESCE(p.image_path, '') AS image,
 			p.author_id,
 			COALESCE((SELECT reaction_type FROM post_reactions WHERE post_id=p.id AND user_id=?), '') AS reaction,
-			COALESCE(u.avatar_path, '')
+			COALESCE(u.avatar_path, ''),
+			p.status,
+			p.updated_at IS NOT NULL
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id 
 		WHERE p.id = ?`
@@ -90,7 +101,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	row := db.QueryRow(query, userID, postID)
 
 	// Проверяем ошибку при сканировании
-	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar)
+	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return post, fmt.Errorf("post with ID %d not found", postID)
@@ -128,7 +139,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 		 u.username AS author,
 		 COALESCE(u.avatar_path, ''),
 		 COALESCE(c.parent_id, 0),
-		 COALESCE(c.reply_to_id, 0)
+		 COALESCE(c.reply_to_id, 0),
+		 c.updated_at IS NOT NULL
 		FROM comments c
 		LEFT JOIN users u ON c.user_id = u.id
 		WHERE c.post_id = ?
@@ -145,7 +157,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	var all []Comment
 	for rows.Next() {
 		var comment Comment
-		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID)
+		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited)
 		if err != nil {
 			log.Printf("skipping comment due to error: %v", err) // Логируем ошибку, но не прерываем выполнение
 			continue
@@ -162,44 +174,13 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	return post, nil
 }
 
-func GetPosts(db *sql.DB, categoryID *int) ([]Post, error) { return getPosts(db, categoryID, 0, 0) }
-func GetPostsPage(db *sql.DB, categoryID *int, page int) ([]Post, error) {
-	return getPosts(db, categoryID, 20, (page-1)*20)
-}
-func getPosts(db *sql.DB, categoryID *int, limit, offset int) ([]Post, error) {
-	query := `SELECT p.id,p.title,p.content,COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),''),COALESCE(u.username,'Unknown'),p.liked,p.disliked,p.author_id,COALESCE(p.image_path,''),COALESCE(u.avatar_path,'') FROM posts p LEFT JOIN users u ON p.author_id=u.id`
-	var args []interface{}
-	if categoryID != nil {
-		query += " WHERE EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id AND pc.category_id=?) OR (NOT EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id) AND p.category_id=?)"
-		args = append(args, *categoryID, *categoryID)
-	}
-	query += " ORDER BY p.created_at DESC,p.id DESC"
-	if limit > 0 {
-		query += " LIMIT ? OFFSET ?"
-		args = append(args, limit, offset)
-	}
-	rows, err := db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var posts []Post
-	for rows.Next() {
-		var post Post
-		if err = rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.Author, &post.LikeCount, &post.DislikeCount, &post.AuthorID, &post.ImagePath, &post.AuthorAvatar); err != nil {
-			return nil, err
-		}
-		posts = append(posts, post)
-	}
-	return posts, rows.Err()
-}
-
 func GetPostsByUserID(db *sql.DB, userID int) ([]Post, error) {
 	var posts []Post
 	query := `
-		SELECT p.id, p.title, p.content, COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),'') AS category, p.liked AS like_count
+		SELECT p.id, p.title, p.content, COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),'') AS category, p.liked AS like_count, p.status
         FROM posts p
-        WHERE p.author_id = ?`
+        WHERE p.author_id = ?
+        ORDER BY p.created_at DESC, p.id DESC`
 
 	rows, err := db.Query(query, userID)
 	if err != nil {
@@ -209,7 +190,7 @@ func GetPostsByUserID(db *sql.DB, userID int) ([]Post, error) {
 
 	for rows.Next() {
 		var post Post
-		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.LikeCount)
+		err := rows.Scan(&post.ID, &post.Title, &post.Content, &post.Category, &post.LikeCount, &post.Status)
 		if err != nil {
 			return nil, err
 		}
@@ -233,7 +214,8 @@ func GetLikedPostsByUserID(db *sql.DB, userID int) ([]Post, error) {
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id
 		INNER JOIN post_reactions pr ON p.id = pr.post_id
-		WHERE pr.user_id = ? AND pr.reaction_type = 'like'
+		WHERE pr.user_id = ? AND pr.reaction_type = 'like' AND p.status = 'published'
+		ORDER BY pr.rowid DESC
 	`
 
 	rows, err := db.Query(query, userID)

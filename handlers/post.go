@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // PostHandler обрабатывает отображение конкретного поста
@@ -78,15 +79,33 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Проверяем, является ли текущий пользователь автором поста
+	creator := post.AuthorID == UserID
+
+	// A post waiting for approval is visible only to its author and to staff,
+	// and nobody can react to it or comment on it yet.
+	if post.Pending() {
+		if !creator && !Moders {
+			ErrorHandler(w, "Post not found", http.StatusNotFound)
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Query().Get("action") != "delete" {
+			ErrorHandler(w, "This post is waiting for moderator approval", http.StatusForbidden)
+			return
+		}
+	}
+
 	// Получаем комментарии для поста
 	comments := post.Comments
 	if err := linkMentions(db, comments); err != nil {
 		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
 		return
 	}
-
-	// Проверяем, является ли текущий пользователь автором поста
-	creator := post.AuthorID == UserID
+	post.ContentHTML, err = mentionHTML(db, post.Content)
+	if err != nil {
+		ErrorHandler(w, "Unable to load post", http.StatusInternalServerError)
+		return
+	}
 
 	if r.Method == http.MethodPost && !loggedIn {
 		ErrorHandler(w, "Sign in to perform this action", 401)
@@ -150,6 +169,7 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		"Moder":         Moders,
 		"Admin":         admin,
 		"UserRole":      role,
+		"ReportReasons": database.ReportReasons,
 		"Stat":          stat,
 	}
 
@@ -179,11 +199,10 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			ErrorHandler(w, "Error deleting post", http.StatusInternalServerError)
 			return err
 		}
-		database.DeletePostReport(db, postID)
 
 	case "comment":
 		commentText := r.FormValue("content")
-		if commentText == "" {
+		if strings.TrimSpace(commentText) == "" {
 			ErrorHandler(w, "Comment text is required", http.StatusBadRequest)
 			return errors.New("invalid action or content")
 		}
@@ -194,7 +213,7 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			err = database.AddComment(db, postID, userID, commentText)
 		}
 		if err != nil {
-			ErrorHandler(w, "Error adding comment", http.StatusInternalServerError)
+			ErrorHandler(w, "Unable to add comment: "+err.Error(), http.StatusUnprocessableEntity)
 			return err
 		}
 	case "report":
@@ -203,9 +222,8 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			ErrorHandler(w, "Only moderators can report posts", http.StatusForbidden)
 			return errors.New("forbidden")
 		}
-		err := database.ReportPost(db, postID, userID)
-		if err != nil {
-			ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		if err := database.ReportPost(db, postID, userID, r.FormValue("reason")); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
 			log.Println("Error updating report:", err)
 			return err
 		}

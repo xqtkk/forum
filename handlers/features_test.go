@@ -109,7 +109,7 @@ func TestFeedPaginationPreservesCategory(t *testing.T) {
 	owner := addUser(t, "page@example.test", "page_user", "user")
 	db, _ := database.OpenDB()
 	defer db.Close()
-	if _, err := db.Exec("INSERT INTO categories(id,name) VALUES(1,'General')"); err != nil {
+	if _, err := db.Exec("INSERT OR IGNORE INTO categories(id,name) VALUES(1,'General')"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 21; i++ {

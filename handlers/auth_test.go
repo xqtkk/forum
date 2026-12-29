@@ -23,6 +23,10 @@ func testDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Same starter categories as the server creates on start.
+	if _, err = db.Exec("INSERT OR IGNORE INTO categories(name) VALUES('General'),('Technology')"); err != nil {
+		t.Fatal(err)
+	}
 	db.Close()
 }
 
@@ -440,7 +444,7 @@ func TestOnlyModeratorsReportPosts(t *testing.T) {
 		if strings.Contains(w.Body.String(), "action=report") != (want == 303) {
 			t.Fatalf("%s: report button visibility wrong", email)
 		}
-		w = submit(PostHandler, fmt.Sprintf("/post?id=%d&action=report", postID), url.Values{}, cookie)
+		w = submit(PostHandler, fmt.Sprintf("/post?id=%d&action=report", postID), url.Values{"reason": {"obscene"}}, cookie)
 		if w.Code != want {
 			t.Fatalf("%s: report status %d, want %d", email, w.Code, want)
 		}

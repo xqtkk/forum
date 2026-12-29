@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Notifications</title>
-<link rel="stylesheet" href="/static/app.css?v=6"><script src="/static/app.js?v=6" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=7"><script src="/static/theme.js?v=7"></script><script src="/static/app.js?v=7" defer></script></head>
 <body class="page-notifications">
 {{template "site-header" .}}
 
@@ -20,7 +20,7 @@
         <div class="notification-item">
             <div class="notification-type">{{.Type}}</div>
             <div class="timestamp">Created At: {{.CreatedAt}}</div>
-            {{if .CommentContent}}<p class="comment-content">Comment: {{.CommentContent}}</p>{{end}}
+            {{if .CommentContent}}<p class="comment-content">{{.CommentContent}}</p>{{end}}
             {{if .PostID}}<a href="/post?id={{.PostID}}{{if .CommentID}}#comment-{{.CommentID}}{{end}}" class="post-link">View Post</a>{{end}}
         </div>
         {{end}}{{end}}
@@ -30,7 +30,7 @@
         <div class="notification-item unread">
             <div class="notification-type">{{.Type}}</div>
             <div class="timestamp">Created At: {{.CreatedAt}}</div>
-            {{if .CommentContent}}<p class="comment-content">Comment: {{.CommentContent}}</p>{{end}}
+            {{if .CommentContent}}<p class="comment-content">{{.CommentContent}}</p>{{end}}
             {{if .PostID}}<a href="/post?id={{.PostID}}{{if .CommentID}}#comment-{{.CommentID}}{{end}}" class="post-link">View Post</a>{{end}}
             <form method="post" action="/notifications?action=read&id={{.ID}}">
                 <button type="submit" class="mark-as-read-button">Mark as Read</button>

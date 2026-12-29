@@ -90,3 +90,20 @@ if(location.pathname==='/profile'){
 document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{if(!event.defaultPrevented&&form.method.toLowerCase()==='post'){try{sessionStorage.setItem(scrollKey,String(window.scrollY));}catch{}}}));
 document.querySelectorAll('[data-avatar-input]').forEach(input=>input.addEventListener('change',()=>{if(input.files&&input.files.length){const f=input.files[0];if(f.size>5*1024*1024){alert('Avatar must be at most 5 MB');input.value='';return;}input.form.submit();}}));
 document.querySelectorAll('.reply-editor').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const t=d.querySelector('textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length);}}));
+document.querySelectorAll('[data-theme-toggle]').forEach(button=>{
+ const sync=()=>{const dark=document.documentElement.getAttribute('data-theme')==='dark';button.setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');button.title=dark?'Light theme':'Dark theme';button.setAttribute('aria-pressed',String(dark));};
+ sync();
+ button.addEventListener('click',()=>{const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',next);try{localStorage.setItem('forum-theme',next);}catch{}sync();});
+});
+document.querySelectorAll('form').forEach(form=>{
+ const chips=form.querySelector('.category-chips');
+ if(!chips)return;
+ let note=null;
+ form.addEventListener('submit',event=>{
+  if(chips.querySelector('input:checked'))return;
+  event.preventDefault();
+  if(!note){note=document.createElement('p');note.className='field-error';note.setAttribute('role','alert');note.textContent='Choose at least one category.';chips.after(note);}
+  chips.querySelector('input')?.focus();
+ });
+ chips.addEventListener('change',()=>{if(note&&chips.querySelector('input:checked')){note.remove();note=null;}});
+});

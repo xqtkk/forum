@@ -57,42 +57,28 @@ func ApprovePromotionRequest(db *sql.DB, requestID int) error {
 	if _, err = tx.Exec("UPDATE users SET role='moderator' WHERE id=? AND role!='admin'", userID); err != nil {
 		return err
 	}
+	if err = notify(tx, userID, "Your moderator request was approved", nil, "You are now a moderator."); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
 // DenyPromotionRequest обновляет статус заявки на 'denied'
 func DenyPromotionRequest(db *sql.DB, requestID int) error {
-	_, err := db.Exec(`UPDATE promotion_requests SET status = 'denied' WHERE id = ?`, requestID)
-	return err
-}
-
-func ReportPost(db *sql.DB, postID, userID int) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var existing int
-	if err = tx.QueryRow("SELECT COUNT(*) FROM reports WHERE post_id=? AND reported_by=?", postID, userID).Scan(&existing); err != nil {
+	var userID int
+	if err = tx.QueryRow("SELECT user_id FROM promotion_requests WHERE id=? AND status='pending'", requestID).Scan(&userID); err != nil {
 		return err
 	}
-	if existing == 0 {
-		_, err = tx.Exec("INSERT INTO reports(post_id,reported_by,status) VALUES(?,?,'open')", postID, userID)
-	} else {
-		_, err = tx.Exec("UPDATE reports SET status='open' WHERE post_id=? AND reported_by=?", postID, userID)
+	if _, err = tx.Exec(`UPDATE promotion_requests SET status = 'denied' WHERE id = ?`, requestID); err != nil {
+		return err
 	}
-	if err != nil {
+	if err = notify(tx, userID, "Your moderator request was declined", nil, "An administrator reviewed your request."); err != nil {
 		return err
 	}
 	return tx.Commit()
-}
-
-func DeletePostReport(db *sql.DB, postID int) error {
-	// Обновляем статус репорта, если он существует
-	_, err := db.Exec("UPDATE reports SET status = 'none' WHERE post_id = ?", postID)
-	if err != nil {
-		return err
-	}
-
-	return nil
 }

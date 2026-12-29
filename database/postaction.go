@@ -19,8 +19,18 @@ func EditPost(db *sql.DB, title, content string, categoryIDs []int, updatedAt st
 	if len(categoryIDs) > 0 {
 		legacyCategoryID = categoryIDs[0]
 	}
+	var oldContent, status string
+	var author int
+	if err = tx.QueryRow("SELECT content,status,author_id FROM posts WHERE id=?", id).Scan(&oldContent, &status, &author); err != nil {
+		return err
+	}
 	if _, err = tx.Exec("UPDATE posts SET title=?,content=?,category_id=?,updated_at=?,image_path=? WHERE id=?", title, content, legacyCategoryID, updatedAt, imagePath, id); err != nil {
 		return err
+	}
+	if status == StatusPublished {
+		if err = notifyPostMentions(tx, content, id, author, mentionSet(oldContent)); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.Exec("DELETE FROM post_categories WHERE post_id=?", id); err != nil {
 		return err
@@ -43,10 +53,6 @@ func ToggleLike(db *sql.DB, postID, userID int) error {
 }
 func ToggleDislike(db *sql.DB, postID, userID int) error {
 	return toggleReaction(db, "post", postID, userID, "dislike")
-}
-func DeletePost(db *sql.DB, postID int) error {
-	_, err := db.Exec("DELETE FROM posts WHERE id=?", postID)
-	return err
 }
 func AddComment(db *sql.DB, postID, userID int, content string) error {
 	return addComment(db, postID, userID, 0, content)
@@ -130,11 +136,31 @@ func addComment(db *sql.DB, postID, userID, parentID int, content string) error 
 // notifyMentions sends "You were mentioned" to every @user in content, except
 // the author and anyone in skip (already notified about this comment).
 func notifyMentions(tx *sql.Tx, content string, postID int, commentID int64, author int, skip ...int) error {
+	return notifyMentionsExcept(tx, content, postID, commentID, author, nil, skip...)
+}
+
+// mentionSet returns the lower-cased names mentioned in text.
+func mentionSet(text string) map[string]bool {
+	set := map[string]bool{}
+	for _, m := range FindMentions(text) {
+		set[strings.ToLower(m.Name)] = true
+	}
+	return set
+}
+
+// mentionedUsers resolves the @users in content, leaving out names in known.
+func mentionedUsers(tx *sql.Tx, content string, known map[string]bool) (map[string]int, error) {
 	var names []string
 	for _, m := range FindMentions(content) {
-		names = append(names, m.Name)
+		if !known[strings.ToLower(m.Name)] {
+			names = append(names, m.Name)
+		}
 	}
-	ids, err := ResolveUsernames(tx, names)
+	return ResolveUsernames(tx, names)
+}
+
+func notifyMentionsExcept(tx *sql.Tx, content string, postID int, commentID int64, author int, known map[string]bool, skip ...int) error {
+	ids, err := mentionedUsers(tx, content, known)
 	if err != nil {
 		return err
 	}
@@ -148,6 +174,23 @@ func notifyMentions(tx *sql.Tx, content string, postID int, commentID int64, aut
 		}
 		done[id] = true
 		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You were mentioned',?,?,?)", id, postID, commentID, content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// notifyPostMentions notifies users mentioned in a post's text.
+func notifyPostMentions(tx *sql.Tx, content string, postID int, author int, known map[string]bool) error {
+	ids, err := mentionedUsers(tx, content, known)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if id == author {
+			continue
+		}
+		if err = notify(tx, id, "You were mentioned in a post", postID, snippet(content, 200)); err != nil {
 			return err
 		}
 	}

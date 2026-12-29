@@ -3,7 +3,9 @@ package handlers
 import (
 	"forum/database"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 )
 
 // HomeHandler обрабатывает запросы на главную страницу
@@ -74,7 +76,13 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 	defer release()
 
 	page := pageNumber(r)
-	posts, err := database.GetPostsPage(db, categoryID, page)
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(search)) > 100 {
+		search = string([]rune(search)[:100])
+	}
+	sort := database.NormalizeSort(r.URL.Query().Get("sort"))
+	feed := database.FeedQuery{CategoryID: categoryID, Search: search, Sort: sort, Limit: 20, Offset: (page - 1) * 20}
+	posts, err := database.GetFeed(db, feed)
 	if err != nil {
 		ErrorHandler(w, "Error fetching posts", http.StatusInternalServerError)
 		return
@@ -119,18 +127,60 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 		"Stat":             stat,
 	}
 
-	var total int
-	countQuery := "SELECT COUNT(*) FROM posts"
-	var args []interface{}
-	if categoryID != nil {
-		countQuery += " WHERE EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=posts.id AND pc.category_id=?) OR (NOT EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=posts.id) AND category_id=?)"
-		args = append(args, *categoryID, *categoryID)
-	}
-	if err = db.QueryRow(countQuery, args...).Scan(&total); err != nil {
+	total, err := database.CountFeed(db, feed)
+	if err != nil {
 		ErrorHandler(w, "Unable to count posts", 500)
 		return
 	}
 	data["TotalPosts"] = total
+	data["Search"] = search
+	data["Sort"] = sort
+	// Links keep the current search, sort and category.
+	link := func(category int, sortKey string) string {
+		q := url.Values{}
+		if category > 0 {
+			q.Set("category_id", strconv.Itoa(category))
+		}
+		if sortKey != database.SortNew {
+			q.Set("sort", sortKey)
+		}
+		if search != "" {
+			q.Set("q", search)
+		}
+		if len(q) == 0 {
+			return "/"
+		}
+		return "/?" + q.Encode()
+	}
+	type navLink struct {
+		ID         int
+		Label, URL string
+		Active     bool
+	}
+	var categoryLinks []navLink
+	for _, c := range categories {
+		categoryLinks = append(categoryLinks, navLink{ID: c.ID, Label: c.Name, URL: link(c.ID, sort), Active: selectedCategory == c.ID})
+	}
+	data["CategoryLinks"] = categoryLinks
+	data["AllURL"] = link(0, sort)
+	data["SortLinks"] = []navLink{
+		{Label: "Newest", URL: link(selectedCategory, database.SortNew), Active: sort == database.SortNew},
+		{Label: "Top", URL: link(selectedCategory, database.SortTop), Active: sort == database.SortTop},
+		{Label: "Most discussed", URL: link(selectedCategory, database.SortDiscussed), Active: sort == database.SortDiscussed},
+	}
+	data["ClearSearchURL"] = func() string {
+		q := url.Values{}
+		if selectedCategory > 0 {
+			q.Set("category_id", strconv.Itoa(selectedCategory))
+		}
+		if sort != database.SortNew {
+			q.Set("sort", sort)
+		}
+		if len(q) == 0 {
+			return "/"
+		}
+		return "/?" + q.Encode()
+	}()
 	setPagination(data, r, page, total)
 	err = executeTemplate(w, tmpl, data)
 	if err != nil {

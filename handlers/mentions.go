@@ -56,3 +56,16 @@ func renderMentions(text string, ids map[string]int) template.HTML {
 	b.WriteString(template.HTMLEscapeString(text[last:]))
 	return template.HTML(b.String())
 }
+
+// mentionHTML escapes text and links the @mentions of existing users.
+func mentionHTML(db *sql.DB, text string) (template.HTML, error) {
+	var names []string
+	for _, m := range database.FindMentions(text) {
+		names = append(names, m.Name)
+	}
+	ids, err := database.ResolveUsernames(db, names)
+	if err != nil {
+		return "", err
+	}
+	return renderMentions(text, ids), nil
+}

@@ -124,10 +124,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 7 {
+	if version > 8 {
 		return fmt.Errorf("database schema %d is newer than this application", version)
 	}
-	if version == 7 {
+	if version == 8 {
 		return CheckIntegrity(db)
 	}
 	conn, err := db.Conn(context.Background())
@@ -280,6 +280,18 @@ func migrate(db *sql.DB) error {
 			return fmt.Errorf("migration: %w", err)
 		}
 	}
+	if version < 8 {
+		for _, q := range []string{
+			"ALTER TABLE posts ADD COLUMN status TEXT NOT NULL DEFAULT 'published'",
+			"CREATE INDEX posts_status ON posts(status,created_at)",
+			"ALTER TABLE reports ADD COLUMN reason TEXT NOT NULL DEFAULT ''",
+			"CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
 	rows, err := tx.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -289,7 +301,7 @@ func migrate(db *sql.DB) error {
 	if invalid {
 		return fmt.Errorf("foreign key validation failed; migration rolled back")
 	}
-	if _, err = tx.Exec("PRAGMA user_version=7"); err != nil {
+	if _, err = tx.Exec("PRAGMA user_version=8"); err != nil {
 		return err
 	}
 	return tx.Commit()

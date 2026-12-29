@@ -58,7 +58,7 @@ func TestPostCreateUploadEditAndOwnerDelete(t *testing.T) {
 	if err = png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	r := multipartRequest(t, "/create-post", map[string]string{"title": "First title", "content": "Post content"}, picture.Bytes(), cookie)
+	r := multipartRequest(t, "/create-post", map[string]string{"title": "First title", "content": "Post content", "category_ids": "1"}, picture.Bytes(), cookie)
 	w := httptest.NewRecorder()
 	CreatePostHandler(w, r)
 	if w.Code != 302 {
@@ -77,7 +77,7 @@ func TestPostCreateUploadEditAndOwnerDelete(t *testing.T) {
 	if _, err = os.Stat(filepath.FromSlash(path)); err != nil {
 		t.Fatal(err)
 	}
-	r = multipartRequest(t, fmt.Sprintf("/edit-post?id=%d", id), map[string]string{"title": "Updated title", "content": "Updated content"}, nil, cookie)
+	r = multipartRequest(t, fmt.Sprintf("/edit-post?id=%d", id), map[string]string{"title": "Updated title", "content": "Updated content", "category_ids": "2"}, nil, cookie)
 	w = httptest.NewRecorder()
 	EditPostHandler(w, r)
 	if w.Code != 302 {

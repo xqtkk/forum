@@ -3,6 +3,7 @@ package handlers
 import (
 	"forum/database"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -121,6 +122,10 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
+		if err := database.CheckCategories(db, categoryIDs); err != nil {
+			ErrorHandler(w, err.Error(), 422)
+			return
+		}
 		savePath, err := savePostImage(r)
 		if err != nil {
 			ErrorHandler(w, err.Error(), 422)
@@ -129,13 +134,22 @@ func CreatePostHandler(w http.ResponseWriter, r *http.Request) {
 
 		// Вставляем пост в базу данных
 		createdAt := time.Now().Format("2006-01-02 15:04:05")
-		err = database.CreatePost(db, title, content, userID, categoryIDs, createdAt, savePath)
+		status, err := database.NewPostStatus(db, userID)
+		if err != nil {
+			ErrorHandler(w, "Unable to check posting rules", http.StatusInternalServerError)
+			return
+		}
+		postID, err := database.CreatePostWithStatus(db, title, content, userID, categoryIDs, createdAt, savePath, status)
 		if err != nil {
 			ErrorHandler(w, "Error saving post to database", http.StatusInternalServerError)
 			return
 		}
 
-		// Перенаправляем на главную страницу или список постов
+		// A queued post opens on its own page with the "awaiting approval" note.
+		if status == database.StatusPending {
+			http.Redirect(w, r, "/post?id="+strconv.Itoa(postID), http.StatusFound)
+			return
+		}
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}

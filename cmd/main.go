@@ -45,7 +45,7 @@ func newMux() *http.ServeMux {
 		"/my-posts": handlers.UserPostHandler, "/liked-posts": handlers.LikePostHandler, "/notifications": handlers.NotificationsHandler, "/notifications/read": handlers.ReadNotificationsHandler, "/notifications/count": handlers.NotificationCountHandler,
 		"/activity-page": handlers.GetUserActivity, "/profile": handlers.ProfileHandler,
 		"/gomoder": handlers.ShowPromotionFormHandler, "/submit-promotion-request": handlers.SubmitPromotionRequestHandler, "/approve-request": handlers.ApproveRequestHandler, "/deny-request": handlers.DenyRequestHandler, "/requests": handlers.AdminPromotionRequestsHandler,
-		"/reports": handlers.ReportsHandler, "/categories": handlers.CategoryHandler, "/users": handlers.UserListHandler,
+		"/reports": handlers.ReportsHandler, "/moderation": handlers.ModerationHandler, "/categories": handlers.CategoryHandler, "/users": handlers.UserListHandler,
 		"/google/login": handlers.GoogleLogin, "/google/callback": handlers.GoogleCallback, "/callback": handlers.GoogleCallback, "/github/login": handlers.GitHubLogin, "/github/callback": handlers.GitHubCallback,
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
 	}

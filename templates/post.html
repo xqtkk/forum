@@ -4,27 +4,30 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>View Post</title>
-<link rel="stylesheet" href="/static/app.css?v=6"><script src="/static/app.js?v=6" defer></script></head>
+<link rel="stylesheet" href="/static/app.css?v=7"><script src="/static/theme.js?v=7"></script><script src="/static/app.js?v=7" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
         <section class="post-container">
+            {{if .Post.Pending}}<div class="pending-banner" role="status"><span><strong>Awaiting moderator approval.</strong> Only you and the moderators can see this post until it is approved.</span>{{if .Moder}}<div class="pending-actions"><form method="post" action="/moderation?action=approve&id={{.Post.ID}}&from=post"><button type="submit" class="primary small">Approve</button></form><form method="post" action="/moderation?action=reject&id={{.Post.ID}}" data-confirm="Reject and delete this post? The author will be notified."><button type="submit" class="delete-button small">Reject</button></form></div>{{end}}</div>{{end}}
             <h1 class="post-title">{{.Post.Title}}</h1>
-            <p class="post-content">{{.Post.Content}}</p>
+            <p class="post-content">{{.Post.ContentHTML}}</p>
             {{if .Post.ImagePath}}
             <img src="/{{.Post.ImagePath}}" alt="Post Image" class="post-image">
             {{end}}      
             <p class="post-meta">Category: <span class="post-category">{{.Post.Category}}</span></p>
-            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a></p>
+            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>Posted by: <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{if .Post.Edited}}<span class="edited-mark" title="This post was edited">edited</span>{{end}}</p>
             {{if .LoggedIn}}
             <div class="post-actions">
                 <div class="actions-left" data-reactions>
+                    {{if not .Post.Pending}}
                     <form method="post" action="/post?action=like&id={{.Post.ID}}">
                         <button type="submit" class="like-button" aria-pressed="{{eq .Post.Reaction "like"}}" aria-label="Like" title="Like"><span class="icon icon-like" aria-hidden="true"></span><span data-reaction-count>{{.Post.LikeCount}}</span></button>
                     </form>
                     <form method="post" action="/post?action=dislike&id={{.Post.ID}}">
                         <button type="submit" class="dislike-button" aria-pressed="{{eq .Post.Reaction "dislike"}}" aria-label="Dislike" title="Dislike"><span class="icon icon-dislike" aria-hidden="true"></span><span data-reaction-count>{{.Post.DislikeCount}}</span></button>
                     </form>
+                    {{end}}
                 </div>
                 {{if or .Creator .Moder}}
                 <div class="actions-right">
@@ -32,10 +35,13 @@
                     <form method="post" action="/post?action=delete&id={{.Post.ID}}">
                         <button type="submit" class="delete-button icon-button" aria-label="Delete post" title="Delete"><span class="icon icon-trash" aria-hidden="true"></span></button>
                     </form>
-                    {{if eq .UserRole "moderator"}}
-                    <form method="post" action="/post?action=report&id={{.Post.ID}}">
-                        <button type="submit" class="report-button">Report</button>
-                    </form>
+                    {{if and (eq .UserRole "moderator") (not .Post.Pending)}}
+                    <details class="report-menu"><summary class="report-button">Report</summary>
+                    <form method="post" action="/post?action=report&id={{.Post.ID}}" class="report-form">
+                        <p class="report-title">Report to the administrator as…</p>
+                        {{range .ReportReasons}}<label class="report-reason"><input type="radio" name="reason" value="{{.}}" required><span>{{.}}</span></label>{{end}}
+                        <button type="submit" class="primary small">Send report</button>
+                    </form></details>
                     {{end}}
                 </div>
                 {{end}}
@@ -58,12 +64,14 @@
                 {{template "comment" (dict "C" . "Root" $ "IsReply" false)}}
                 {{ end }}
             </ul>
-            {{else}}
+            {{else if not .Post.Pending}}
             <p>No comments yet. Be the first to comment!</p>
             {{end}}
 
             <!-- Add Comment Form -->
-            {{if .LoggedIn}}
+            {{if .Post.Pending}}
+            <p class="muted">Comments open once the post is approved.</p>
+            {{else if .LoggedIn}}
             <form method="post" action="/post?action=comment&id={{.Post.ID}}" class="comment-form">
                 <label for="comment-content" class="form-label">Your comment</label><textarea id="comment-content" name="content" maxlength="5000" placeholder="Add a comment..." required></textarea>
                 <button type="submit" class="comment-button">Post Comment</button>
@@ -78,7 +86,7 @@
 
 {{define "comment"}}{{$c := .C}}{{$root := .Root}}
 <li class="comment-item{{if .IsReply}} comment-reply{{end}}" id="comment-{{$c.ID}}">
-    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a></p>
+    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{if $c.Edited}}<span class="edited-mark" title="This comment was edited">edited</span>{{end}}</p>
     {{if $c.QuoteID}}<a class="reply-quote" href="#comment-{{$c.QuoteID}}"><span class="icon icon-reply" aria-hidden="true"></span><span class="reply-quote-author">{{$c.QuoteAuthor}}</span><span class="reply-quote-text">{{$c.QuoteText}}</span></a>{{end}}
     <p class="comment-content">{{ $c.ContentHTML }}</p>
     {{if $root.LoggedIn}}

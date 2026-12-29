@@ -161,6 +161,10 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
+		if err := database.CheckCategories(db, categoryIDs); err != nil {
+			ErrorHandler(w, err.Error(), 422)
+			return
+		}
 		savePath, err := savePostImage(r)
 		if err != nil {
 			ErrorHandler(w, err.Error(), 422)
