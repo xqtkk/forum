@@ -90,6 +90,7 @@ func newMux() *http.ServeMux {
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
 		"/settings": handlers.SettingsHandler, "/follow": handlers.FollowHandler, "/post-history": handlers.PostHistoryHandler, "/account/password": handlers.ChangePasswordHandler, "/account/change-email": handlers.ChangeEmailHandler, "/confirm-email": handlers.ConfirmEmailHandler, "/account/delete": handlers.DeleteAccountHandler,
 		"/audit": handlers.AuditHandler, "/stats": handlers.StatsHandler, "/preview": handlers.PreviewHandler, "/notifications/stream": handlers.NotificationStreamHandler,
+		"/messages": handlers.MessagesHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
 	}
 	if handlers.DevMode() {
 		handlers.DevRoutes(mux)

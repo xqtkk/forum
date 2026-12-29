@@ -26,13 +26,13 @@ func NotificationCountHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	var count int
-	if err = db.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=? AND is_read=0", viewer.ID).Scan(&count); err != nil {
+	var count, messages int
+	if err = db.QueryRow("SELECT (SELECT COUNT(*) FROM notifications WHERE user_id=? AND is_read=0),(SELECT COUNT(*) FROM messages WHERE recipient_id=? AND read_at IS NULL)", viewer.ID, viewer.ID).Scan(&count, &messages); err != nil {
 		ErrorHandler(w, "Unable to count notifications", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]int{"count": count})
+	_ = json.NewEncoder(w).Encode(map[string]int{"count": count, "messages": messages})
 }
 
 func NotificationsHandler(w http.ResponseWriter, r *http.Request) {

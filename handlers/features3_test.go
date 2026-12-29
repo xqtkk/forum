@@ -245,7 +245,7 @@ func TestHighlightPreviewHealthAndStream(t *testing.T) {
 	streamLifetime = 50 * time.Millisecond
 	t.Cleanup(func() { streamLifetime = old })
 	w = getPage(NotificationStreamHandler, "/notifications/stream", cookie)
-	if w.Header().Get("Content-Type") != "text/event-stream" || !strings.Contains(w.Body.String(), `data: {"count":2}`) {
+	if w.Header().Get("Content-Type") != "text/event-stream" || !strings.Contains(w.Body.String(), `data: {"count":2,"messages":0}`) {
 		t.Fatalf("stream: %q %q", w.Header().Get("Content-Type"), w.Body.String())
 	}
 }

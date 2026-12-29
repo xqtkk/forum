@@ -9,6 +9,7 @@
  </nav><div class="header-actions">
  <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch theme"><span class="icon icon-moon theme-icon-dark" aria-hidden="true"></span><span class="icon icon-sun theme-icon-light" aria-hidden="true"></span></button>
  {{if not .Banned}}<a href="/create-post" class="button primary small">+ New post</a>{{end}}
+ <a href="/messages" class="bell-button mail-button" data-message-link aria-label="Messages"><span class="icon icon-mail" aria-hidden="true"></span><span class="notification-badge" data-message-count hidden></span></a>
  <a href="/notifications" class="bell-button" data-notification-link aria-label="Notifications"><span class="icon icon-bell" aria-hidden="true"></span><span class="notification-badge" data-notification-count hidden></span></a>
  <details class="account-menu"><summary aria-label="Account menu">{{if .Avatar}}<img class="account-avatar" src="/{{.Avatar}}" alt="">{{else}}{{.Username}}{{end}}</summary><div class="account-dropdown">
  <a href="/profile">My profile</a><a href="/activity-page">My activity</a><a href="/settings">Settings</a>

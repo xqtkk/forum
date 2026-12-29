@@ -364,3 +364,23 @@ span.poll-choice{cursor:default;border-color:transparent;padding-left:0}
 a.edited-mark{display:inline-flex;align-items:center;gap:3px;text-decoration:none}
 a.edited-mark .icon{width:11px;height:11px}
 @media(max-width:560px){.poll-option{grid-template-columns:1fr auto}.poll-bar{grid-column:1/-1;order:3}}
+/* Direct messages */
+.mail-button{margin-right:-4px}
+.message-start{display:flex;gap:10px;margin-bottom:22px}.message-start input{flex:1;max-width:340px}.message-start button{display:inline-flex;align-items:center;gap:6px}
+.conversation-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}.conversation{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);background:var(--paper)}.conversation:hover{border-color:#aebea5}.conversation.unread{background:#f5f8f0;box-shadow:inset 3px 0 #6f8d58}
+.conversation-avatar{width:40px;height:40px;border-radius:50%;object-fit:cover;flex:0 0 40px;display:inline-grid;place-items:center;background:var(--tint);color:var(--accent);font-weight:700}.conversation-text{flex:1;min-width:0;display:grid;gap:3px}.conversation-name{font-weight:600}.conversation-last{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.conversation-time{font-size:12px;color:var(--muted);white-space:nowrap}.unread-pill{display:inline-block;padding:1px 7px;border-radius:10px;background:var(--accent);color:#fff;font-size:10px;font-weight:700;vertical-align:middle}
+.thread-back{margin:0 0 10px;font-size:13px}.thread-title{display:flex;align-items:center;gap:12px}.thread-title a{color:inherit;text-decoration:none}
+.message-thread{list-style:none;padding:16px;margin:0 0 18px;display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.message-bubble{max-width:72%;align-self:flex-start;padding:10px 14px;border-radius:14px 14px 14px 4px;background:var(--tint);border:1px solid var(--line)}.message-bubble.mine{align-self:flex-end;background:var(--accent);border-color:var(--accent);border-radius:14px 14px 4px 14px}.message-bubble.mine .message-body,.message-bubble.mine .message-meta,.message-bubble.mine .when{color:#fff}.message-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.message-meta{display:block;margin-top:4px;font-size:11px;color:var(--muted);opacity:.85}
+.message-form{display:flex;gap:10px;align-items:flex-end}.message-form textarea{flex:1;min-height:52px;resize:vertical}.message-form button{display:inline-flex;align-items:center;gap:6px}
+.profile-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.profile-actions .button{display:inline-flex;align-items:center;gap:6px}
+[data-theme=dark] .conversation{background:var(--card)}[data-theme=dark] .conversation.unread{background:#1d2822;box-shadow:inset 3px 0 var(--accent)}[data-theme=dark] .message-thread{background:var(--paper)}[data-theme=dark] .message-bubble{background:var(--card)}[data-theme=dark] .message-bubble.mine{background:var(--accent)}
+[data-theme=dark] .message-bubble.mine .message-body,[data-theme=dark] .message-bubble.mine .message-meta,[data-theme=dark] .message-bubble.mine .when{color:#0f1712}
+/* Two-factor authentication */
+.two-factor-status{display:flex;align-items:center;gap:8px;color:var(--muted)}.two-factor-status.on{color:var(--accent);font-weight:600}
+.setup-steps{padding-left:22px;display:grid;gap:22px;margin:10px 0 24px}.setup-steps>li{line-height:1.6}
+.qr-box{width:220px;height:220px;margin:14px 0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}.qr-box svg{display:block;width:100%;height:100%}
+.manual-key summary{cursor:pointer;color:var(--accent);font-size:13px}.secret-key code{display:inline-block;margin-top:8px;padding:10px 14px;border-radius:8px;background:var(--tint);font-size:16px;letter-spacing:1px;word-spacing:6px}
+.code-form{display:flex;gap:10px;margin-top:10px}.code-form input{max-width:170px!important;font-size:20px;letter-spacing:3px;text-align:center}
+.recovery-codes{display:grid;grid-template-columns:repeat(2,minmax(0,200px));gap:10px 24px;padding:18px 18px 18px 40px;margin:18px 0;border:1px dashed var(--line);border-radius:12px;background:var(--tint)}.recovery-codes code{font-size:16px;letter-spacing:1px}
+.recovery-actions{display:flex;gap:10px;align-items:center}.recovery-actions .button{display:inline-flex;align-items:center;gap:6px}

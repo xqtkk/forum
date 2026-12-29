@@ -120,10 +120,10 @@ func NotificationStreamHandler(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 			return
 		}
-		count, err := unreadCount(r, user.ID)
-		if err == nil && count != last {
-			fmt.Fprintf(w, "data: {\"count\":%d}\n\n", count)
-			last = count
+		count, messages, err := unreadCounts(r, user.ID)
+		if err == nil && count*100000+messages != last {
+			fmt.Fprintf(w, "data: {\"count\":%d,\"messages\":%d}\n\n", count, messages)
+			last = count*100000 + messages
 		} else {
 			fmt.Fprint(w, ": keep-alive\n\n")
 		}
@@ -136,15 +136,16 @@ func NotificationStreamHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func unreadCount(r *http.Request, userID int) (int, error) {
+// unreadCounts returns the unread notifications and direct messages.
+func unreadCounts(r *http.Request, userID int) (int, int, error) {
 	db, release, err := requestDB(r)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer release()
-	var count int
-	err = db.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=? AND is_read=0", userID).Scan(&count)
-	return count, err
+	var count, messages int
+	err = db.QueryRow("SELECT (SELECT COUNT(*) FROM notifications WHERE user_id=? AND is_read=0),(SELECT COUNT(*) FROM messages WHERE recipient_id=? AND read_at IS NULL)", userID, userID).Scan(&count, &messages)
+	return count, messages, err
 }
 
 // HealthHandler answers whether the server is up and can read its database,

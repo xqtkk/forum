@@ -16,10 +16,12 @@ document.querySelectorAll('.site-nav a').forEach(link => {
 const notificationBadge=document.querySelector('[data-notification-count]');
 if(notificationBadge){
  const notificationLink=document.querySelector('[data-notification-link]');
+ const messageLink=document.querySelector('[data-message-link]');
+ const showMessages=count=>{document.querySelectorAll('[data-message-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(messageLink){messageLink.classList.toggle('has-unread',count>0);messageLink.setAttribute('aria-label',count?`Messages, ${count} unread`:'Messages');messageLink.title=count?`${count} unread messages`:'Messages';}};
  const show=count=>{document.querySelectorAll('[data-notification-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?`Notifications, ${count} unread`:'Notifications');notificationLink.title=count?`${count} unread`:'Notifications';}};
  const refreshNotifications=async()=>{
   if(document.hidden)return;
-  try{const response=await fetch('/notifications/count',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)return;const data=await response.json();show(Number(data.count)||0);}catch{}
+  try{const response=await fetch('/notifications/count',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)return;const data=await response.json();show(Number(data.count)||0);showMessages(Number(data.messages)||0);}catch{}
  };
  // New notifications arrive over a server-sent event stream; polling is the
  // fallback where streams are not available.
@@ -28,7 +30,7 @@ if(notificationBadge){
  const openStream=()=>{
   if(!('EventSource' in window)){startPolling();return;}
   stream=new EventSource('/notifications/stream');
-  stream.onmessage=event=>{try{show(Number(JSON.parse(event.data).count)||0);}catch{}};
+  stream.onmessage=event=>{try{const data=JSON.parse(event.data);show(Number(data.count)||0);showMessages(Number(data.messages)||0);}catch{}};
   stream.addEventListener('signedout',()=>{stream.close();stream=null;});
   stream.onerror=()=>{if(stream&&stream.readyState===EventSource.CLOSED){stream=null;startPolling();}};
  };
@@ -182,17 +184,17 @@ document.querySelectorAll('textarea[data-preview]').forEach((field,index)=>{
 document.querySelectorAll('select[data-autosubmit]').forEach(select=>select.addEventListener('change',()=>select.form.submit()));
 // Copy a link to a comment.
 document.addEventListener('click',async event=>{
- const button=event.target.closest('[data-copy-link]');
+ const button=event.target.closest('[data-copy-link],[data-copy-text]');
  if(!button)return;
- const url=new URL(button.dataset.copyLink,window.location.origin).href;
+ const url=button.dataset.copyText!==undefined?button.dataset.copyText.trim():new URL(button.dataset.copyLink,window.location.origin).href;
  let done=false;
  try{await navigator.clipboard.writeText(url);done=true;}catch{
   const area=document.createElement('textarea');area.value=url;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
   try{done=document.execCommand('copy');}catch{}area.remove();
  }
- button.classList.toggle('copied',done);button.title=done?'Link copied':'Press Ctrl+C to copy: '+url;
- if(!done)window.prompt('Copy this link',url);
- window.setTimeout(()=>{button.classList.remove('copied');button.title='Copy link';},1800);
+ const original=button.title;button.classList.toggle('copied',done);button.title=done?'Copied':'Press Ctrl+C to copy';
+ if(!done)window.prompt('Copy this',url);
+ window.setTimeout(()=>{button.classList.remove('copied');button.title=original;},1800);
 });
 // Character counters under fields with a maximum length.
 document.querySelectorAll('textarea[maxlength], input[data-draft][maxlength]').forEach(field=>{
@@ -203,3 +205,7 @@ document.querySelectorAll('textarea[maxlength], input[data-draft][maxlength]').f
  field.addEventListener('input',update);update();
 });
 document.querySelectorAll('[data-history-back]').forEach(link=>link.addEventListener('click',event=>{if(window.history.length>1){event.preventDefault();window.history.back();}}));
+
+// Direct messages: Enter sends, Shift+Enter adds a line; the newest message is in view.
+document.querySelectorAll('textarea[data-submit-on-enter]').forEach(area=>{area.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();if(area.value.trim())area.form.requestSubmit();}});});
+const thread=document.querySelector('.message-thread');if(thread){const last=thread.lastElementChild;if(last)last.scrollIntoView({block:'end'});}

@@ -231,6 +231,7 @@ var settingsMessages = map[string]string{
 	"email-taken":    "That address is used by another account.",
 	"confirm-delete": "Type your username exactly to delete the account.",
 	"last-admin":     "You are the only administrator. Make someone else an administrator before deleting your account.",
+	"wrong-code":     "That authenticator or recovery code is not right.",
 }
 
 // SettingsHandler shows the signed-in user's account settings: email,
@@ -283,7 +284,15 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 		"verification": "Verification email requested. Check your inbox.",
 		"password":     "Password updated.",
 		"email-sent":   "We sent a confirmation link to the new address. Your email changes when you open it.",
+		"2fa-off":      "Two-factor authentication is off. Signing in needs only your password again.",
 	}[r.URL.Query().Get("notice")]
+	var twoFactor bool
+	var recoveryLeft int
+	if err = db.QueryRow("SELECT totp_enabled,(SELECT COUNT(*) FROM recovery_codes WHERE user_id=users.id) FROM users WHERE id=?", v.ID).Scan(&twoFactor, &recoveryLeft); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	data["TwoFactor"], data["RecoveryLeft"] = twoFactor, recoveryLeft
 	data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
 	renderPage(w, "settings.html", data)
 }
