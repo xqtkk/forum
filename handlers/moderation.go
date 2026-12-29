@@ -41,6 +41,7 @@ func ModerationHandler(w http.ResponseWriter, r *http.Request) {
 				ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
 				return
 			}
+			database.Audit(db, v.ID, database.AuditSettingChanged, "setting", 0, "Pre-moderation: "+r.FormValue("mode"))
 			http.Redirect(w, r, "/moderation", http.StatusSeeOther)
 			return
 		}
@@ -49,6 +50,7 @@ func ModerationHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Invalid post ID", http.StatusBadRequest)
 			return
 		}
+		title := database.PostTitle(db, postID)
 		switch action {
 		case "approve":
 			err = database.ApprovePost(db, postID)
@@ -61,6 +63,11 @@ func ModerationHandler(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			ErrorHandler(w, err.Error(), http.StatusConflict)
 			return
+		}
+		if action == "approve" {
+			database.Audit(db, v.ID, database.AuditPostApproved, "post", postID, title)
+		} else {
+			database.Audit(db, v.ID, database.AuditPostRejected, "post", postID, title)
 		}
 		target := "/moderation"
 		if r.URL.Query().Get("from") == "post" && action == "approve" {

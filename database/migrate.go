@@ -124,10 +124,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 9 {
+	if version > 10 {
 		return fmt.Errorf("database schema %d is newer than this application", version)
 	}
-	if version == 9 {
+	if version == 10 {
 		return CheckIntegrity(db)
 	}
 	conn, err := db.Conn(context.Background())
@@ -315,6 +315,22 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
+	if version < 10 {
+		for _, q := range []string{
+			// Moderation journal. The actor stays readable after their
+			// account is removed: the name is copied into the row.
+			"CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL, actor_name TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, target_type TEXT NOT NULL DEFAULT '', target_id INTEGER, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+			"CREATE INDEX audit_log_created ON audit_log(created_at)",
+			// Pending email changes: the new address is confirmed by a link
+			// sent to it before it replaces the old one.
+			"CREATE TABLE IF NOT EXISTS email_changes(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, new_email TEXT NOT NULL, expires_at TEXT NOT NULL)",
+			"ALTER TABLE users ADD COLUMN deleted_at TEXT",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
 	rows, err := tx.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -324,7 +340,7 @@ func migrate(db *sql.DB) error {
 	if invalid {
 		return fmt.Errorf("foreign key validation failed; migration rolled back")
 	}
-	if _, err = tx.Exec("PRAGMA user_version=9"); err != nil {
+	if _, err = tx.Exec("PRAGMA user_version=10"); err != nil {
 		return err
 	}
 	return tx.Commit()

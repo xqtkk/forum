@@ -3,6 +3,7 @@ package handlers
 import (
 	"forum/database"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -26,27 +27,33 @@ func CategoryHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		switch action {
 		case "create":
-			categoryName := r.FormValue("name")
-			if err := database.CreateCategory(db, strings.TrimSpace(categoryName)); err != nil {
+			categoryName := strings.TrimSpace(r.FormValue("name"))
+			if err := database.CreateCategory(db, categoryName); err != nil {
 				ErrorHandler(w, "Category already exists or could not be created", 409)
 				return
 			}
+			database.Audit(db, v.ID, database.AuditCategoryCreated, "category", 0, categoryName)
 		case "edit":
-			categoryID := r.URL.Query().Get("id")
-			newName := r.FormValue("name")
+			categoryID, _ := strconv.Atoi(r.URL.Query().Get("id"))
+			newName := strings.TrimSpace(r.FormValue("name"))
+			var oldName string
+			_ = db.QueryRow("SELECT name FROM categories WHERE id=?", categoryID).Scan(&oldName)
 			_, err := db.Exec("UPDATE categories SET name = ? WHERE id = ?", newName, categoryID)
 			if err != nil {
-				ErrorHandler(w, "Error updating category", http.StatusInternalServerError)
+				ErrorHandler(w, "Category already exists or could not be renamed", http.StatusConflict)
 				return
 			}
+			database.Audit(db, v.ID, database.AuditCategoryRenamed, "category", categoryID, oldName+" → "+newName)
 		case "delete":
-			categoryID := r.URL.Query().Get("id")
-			// Удаляем категорию
+			categoryID, _ := strconv.Atoi(r.URL.Query().Get("id"))
+			var oldName string
+			_ = db.QueryRow("SELECT name FROM categories WHERE id=?", categoryID).Scan(&oldName)
 			_, err := db.Exec("DELETE FROM categories WHERE id = ?", categoryID)
 			if err != nil {
 				ErrorHandler(w, "Error deleting category", http.StatusInternalServerError)
 				return
 			}
+			database.Audit(db, v.ID, database.AuditCategoryDeleted, "category", categoryID, oldName)
 		default:
 			ErrorHandler(w, "Invalid action", http.StatusBadRequest)
 			return

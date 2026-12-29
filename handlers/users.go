@@ -34,7 +34,9 @@ func UserListHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "You cannot change your own account here", http.StatusBadRequest)
 			return
 		}
-		switch r.URL.Query().Get("action") {
+		name := database.Username(h.DB, userID)
+		action := r.URL.Query().Get("action")
+		switch action {
 		case "promote":
 			err = database.SetModerator(h.DB, userID, true)
 		case "demote":
@@ -50,6 +52,16 @@ func UserListHandler(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			ErrorHandler(w, err.Error(), http.StatusConflict)
 			return
+		}
+		switch action {
+		case "promote":
+			database.Audit(h.DB, v.ID, database.AuditUserPromoted, "user", userID, name)
+		case "demote":
+			database.Audit(h.DB, v.ID, database.AuditUserDemoted, "user", userID, name)
+		case "ban":
+			database.Audit(h.DB, v.ID, database.AuditUserSuspended, "user", userID, name+" · "+database.BanDurationLabel(r.FormValue("duration")))
+		case "unban":
+			database.Audit(h.DB, v.ID, database.AuditUserUnsuspended, "user", userID, name)
 		}
 		http.Redirect(w, r, "/users", http.StatusSeeOther)
 		return

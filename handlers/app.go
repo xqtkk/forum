@@ -43,6 +43,18 @@ func (w *requestWriter) WriteHeader(status int) {
 		w.ResponseWriter.WriteHeader(status)
 	}
 }
+
+// Flush and Unwrap let streaming responses (server-sent events) through the
+// request log.
+func (w *requestWriter) Flush() {
+	if w.status == 0 {
+		w.WriteHeader(200)
+	}
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+func (w *requestWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 func (w *requestWriter) Write(b []byte) (int, error) {
 	if w.status == 0 {
 		w.WriteHeader(200)
@@ -60,7 +72,7 @@ func RequestLog(next http.Handler) http.Handler {
 					http.Error(out, "Internal server error", 500)
 				}
 			}
-			if !strings.HasPrefix(r.URL.Path, "/__dev/") {
+			if !strings.HasPrefix(r.URL.Path, "/__dev/") && r.URL.Path != "/healthz" {
 				log.Printf("request method=%s path=%s status=%d elapsed=%s", r.Method, r.URL.Path, out.status, time.Since(started))
 			}
 		}()

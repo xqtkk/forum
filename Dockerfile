@@ -21,4 +21,7 @@ USER forum
 ENV FORUM_ADDR=0.0.0.0:4000 FORUM_DB_PATH=/data/forum.db FORUM_BACKUP_DIR=/data/backups \
     FORUM_SELF_SIGNED=1 PUBLIC_BASE_URL=https://localhost:4000
 EXPOSE 4000
+# Docker marks the container unhealthy when the server stops answering or
+# cannot read its database; the forum binary performs the check itself.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/app/forum", "healthcheck"]
 CMD ["/app/forum"]

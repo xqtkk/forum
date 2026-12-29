@@ -121,7 +121,7 @@ func answerPromotionRequest(w http.ResponseWriter, r *http.Request, approve bool
 		ErrorHandler(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, h, ok := adminOnly(w, r)
+	v, h, ok := adminOnly(w, r)
 	if !ok {
 		return
 	}
@@ -131,6 +131,8 @@ func answerPromotionRequest(w http.ResponseWriter, r *http.Request, approve bool
 		ErrorHandler(w, "Invalid request ID", http.StatusBadRequest)
 		return
 	}
+	var requesterID int
+	_ = h.DB.QueryRow("SELECT user_id FROM promotion_requests WHERE id=?", requestID).Scan(&requesterID)
 	if approve {
 		err = database.ApprovePromotionRequest(h.DB, requestID)
 	} else {
@@ -139,6 +141,11 @@ func answerPromotionRequest(w http.ResponseWriter, r *http.Request, approve bool
 	if err != nil {
 		ErrorHandler(w, "This request was already answered or does not exist", http.StatusConflict)
 		return
+	}
+	if approve {
+		database.Audit(h.DB, v.ID, database.AuditRequestApproved, "user", requesterID, database.Username(h.DB, requesterID))
+	} else {
+		database.Audit(h.DB, v.ID, database.AuditRequestDenied, "user", requesterID, database.Username(h.DB, requesterID))
 	}
 	http.Redirect(w, r, "/requests", http.StatusFound)
 }

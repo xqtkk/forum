@@ -147,9 +147,15 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			return err
 		}
 	case "delete":
+		var author int
+		_ = db.QueryRow("SELECT author_id FROM posts WHERE id=?", postID).Scan(&author)
+		title := database.PostTitle(db, postID)
 		if err := database.DeletePost(db, postID); err != nil {
 			ErrorHandler(w, "Error deleting post", http.StatusInternalServerError)
 			return err
+		}
+		if author != userID {
+			database.Audit(db, userID, database.AuditPostDeleted, "post", postID, title)
 		}
 
 	case "comment":

@@ -91,7 +91,7 @@ func DevInject(next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/__dev/") || strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/uploads/") {
+		if strings.HasPrefix(r.URL.Path, "/__dev/") || strings.HasPrefix(r.URL.Path, "/static/") || strings.HasPrefix(r.URL.Path, "/uploads/") || r.URL.Path == "/notifications/stream" || r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}

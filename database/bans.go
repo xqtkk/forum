@@ -95,3 +95,18 @@ func SetModerator(db *sql.DB, userID int, moderator bool) error {
 	}
 	return tx.Commit()
 }
+
+// BanDurationLabel describes a suspension length for people.
+func BanDurationLabel(duration string) string {
+	switch duration {
+	case "1d":
+		return "1 day"
+	case "7d":
+		return "7 days"
+	case "30d":
+		return "30 days"
+	case "forever":
+		return "until further notice"
+	}
+	return duration
+}
