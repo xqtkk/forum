@@ -417,3 +417,17 @@ html[lang=ru] .copy-link.copied::after{content:"Скопировано"}
 .trending{margin-top:22px}.trending h3{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:0 0 10px}.trending ol{list-style:none;padding:0;margin:0;display:grid;gap:10px;counter-reset:t}.trending li{counter-increment:t;display:grid;grid-template-columns:22px 1fr;gap:6px}.trending li::before{content:counter(t);font-weight:700;color:var(--accent)}.trending a{color:var(--ink);text-decoration:none;font-size:14px;font-weight:600}.trending a:hover{text-decoration:underline}.trending small{display:block;color:var(--muted);font-size:11px;font-weight:400}
 [data-theme=dark] .comment-answer{background:#1c2a21!important;border-color:#3e6b4c!important}[data-theme=dark] .flag-solved,[data-theme=dark] .answer-badge,[data-theme=dark] .solved-banner{background:#1f3326;color:#9fd6af}[data-theme=dark] .new-pill{background:#3a2e17;color:#f0c977}
 .notify-settings fieldset{border:0;padding:0;margin:0 0 8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px}.switch-row{display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer}.switch-row input{width:18px;height:18px;accent-color:var(--accent)}
+/* Keyboard shortcuts and back to top */
+.shortcut-list{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:12px 0 18px}.shortcut-list dt{white-space:nowrap}.shortcut-list dd{margin:0;color:var(--muted)}
+kbd{display:inline-block;min-width:22px;padding:2px 7px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--tint);font:600 12px ui-monospace,SFMono-Regular,Consolas,monospace;text-align:center;color:var(--ink)}
+.back-to-top{position:fixed;right:22px;bottom:22px;z-index:30;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--accent);font-size:20px;line-height:1;box-shadow:0 6px 20px #25372e1f;cursor:pointer}.back-to-top:hover{border-color:#aebea5}
+/* Printing: the text and its links, without the site around it */
+@media print{
+ body{background:#fff!important;color:#000!important}
+ .site-header,.site-footer,.sidebar,.feed-search,.sort-tabs,.search-tabs,.post-actions,.comment-actions,.comment-form,.reply-editor,.back-to-top,.lang-switch,.theme-toggle,.pending-banner form,.poll-form button,.pagination,.more-comments,.profile-actions,dialog,.editor-tabs,.message-form,.copy-link,.trending{display:none!important}
+ main,main section,article,.comment-item{border:0!important;box-shadow:none!important;background:#fff!important;padding:0!important;margin:0 0 12px!important;max-width:none!important}
+ .post-content a[href^="http"]::after,.comment-content a[href^="http"]::after{content:" (" attr(href) ")";font-size:9pt;color:#555}
+ .comment-item{break-inside:avoid;padding-left:10px!important;border-left:2px solid #ddd!important}
+ a{color:#000!important}
+ img{max-width:100%!important}
+}

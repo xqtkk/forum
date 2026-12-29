@@ -72,8 +72,11 @@ func healthcheck() int {
 }
 func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("/static/", noCacheAssets(http.StripPrefix("/static/", http.FileServer(http.Dir("./static")))))
-	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
+	mux.Handle("/static/", handlers.StaticCache(http.StripPrefix("/static/", http.FileServer(http.Dir("./static")))))
+	mux.Handle("/uploads/", handlers.StaticCache(http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads")))))
+	mux.HandleFunc("/robots.txt", handlers.RobotsHandler)
+	mux.HandleFunc("/sitemap.xml", handlers.SitemapHandler)
+	mux.HandleFunc("/.well-known/security.txt", handlers.SecurityTxtHandler)
 	mux.HandleFunc("/healthz", handlers.HealthHandler)
 	mux.HandleFunc("/rss.xml", handlers.RSSHandler)
 	// The app manifest and the service worker live at the site root, so the
@@ -148,7 +151,7 @@ func run(ctx context.Context) error {
 		}
 	}()
 	app := &handlers.App{DB: db}
-	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.Localize(handlers.ProtectRequests(newMux()))))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
+	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.Compress(handlers.DevInject(app.Handler(handlers.Localize(handlers.ProtectRequests(newMux())))))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
 	errorsCh := make(chan error, 1)
 	go func() {
 		log.Printf("Forum listening on %s", os.Getenv("PUBLIC_BASE_URL"))
@@ -217,9 +220,3 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func noCacheAssets(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		next.ServeHTTP(w, r)
-	})
-}

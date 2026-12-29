@@ -275,3 +275,36 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')document.que
 // exact time like the scheduled date is shown in the reader's own zone.
 document.querySelectorAll('[data-tz-offset]').forEach(field=>{field.value=String(new Date().getTimezoneOffset());});
 document.querySelectorAll('time.local-time[datetime]').forEach(t=>{const d=new Date(t.getAttribute('datetime').replace(' ','T')+'Z');if(!isNaN(d))t.textContent=new Intl.DateTimeFormat(document.documentElement.lang||undefined,{dateStyle:'long',timeStyle:'short'}).format(d);});
+// Keyboard shortcuts: / search, n new post, g h feed, g m messages,
+// g n notifications, ? the list. Ignored while typing.
+(function(){
+ const typing=t=>t&&(t.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(t.tagName));
+ const keys=[['/',tr('Search','Поиск')],['n',tr('New post','Новый пост')],['g h',tr('Feed','Лента')],['g m',tr('Messages','Сообщения')],['g n',tr('Notifications','Уведомления')],['?',tr('This list','Этот список')],['Esc',tr('Close','Закрыть')]];
+ let help=null,pendingG=0;
+ const showHelp=()=>{
+  if(!help){help=document.createElement('dialog');help.className='confirmation-dialog shortcuts-dialog';help.setAttribute('aria-labelledby','shortcuts-title');
+   help.innerHTML=`<h2 id="shortcuts-title">${tr('Keyboard shortcuts','Горячие клавиши')}</h2><dl class="shortcut-list"></dl><div class="editor-actions"><button type="button" class="primary">${tr('Close','Закрыть')}</button></div>`;
+   const list=help.querySelector('dl');for(const [k,label] of keys){const dt=document.createElement('dt');k.split(' ').forEach(part=>{const kbd=document.createElement('kbd');kbd.textContent=part;dt.append(kbd,' ');});const dd=document.createElement('dd');dd.textContent=label;list.append(dt,dd);}
+   help.querySelector('button').addEventListener('click',()=>help.close());document.body.append(help);}
+  if(!help.open)help.showModal();
+ };
+ const go=url=>{window.location.href=url;};
+ document.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||typing(event.target))return;
+  const k=event.key;
+  if(pendingG&&Date.now()-pendingG<1200){pendingG=0;const target={h:'/',m:'/messages',n:'/notifications'}[k];if(target){event.preventDefault();go(target);}return;}
+  if(k==='g'){pendingG=Date.now();return;}
+  if(k==='/'){const field=document.querySelector('.feed-search input[name=q], input[name=q]');event.preventDefault();if(field){field.focus();field.select();}else go('/?q=');return;}
+  if(k==='n'&&document.querySelector('a[href="/create-post"]')){event.preventDefault();go('/create-post');return;}
+  if(k==='?'){event.preventDefault();showHelp();}
+ });
+})();
+// "Back to top" on long pages.
+(function(){
+ const button=document.createElement('button');button.type='button';button.className='back-to-top';button.hidden=true;
+ button.setAttribute('aria-label',tr('Back to top','Наверх'));button.title=tr('Back to top','Наверх');button.textContent='↑';
+ button.addEventListener('click',()=>{window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});document.querySelector('main')?.focus?.();});
+ document.body.append(button);
+ let ticking=false;
+ window.addEventListener('scroll',()=>{if(ticking)return;ticking=true;requestAnimationFrame(()=>{button.hidden=window.scrollY<900;ticking=false;});},{passive:true});
+})();
