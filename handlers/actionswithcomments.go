@@ -35,6 +35,16 @@ func handleCommentActions(w http.ResponseWriter, r *http.Request, db *sql.DB, co
 			}
 			database.Audit(db, userID, database.AuditCommentDeleted, "post", postID, database.Username(db, author)+": "+content)
 		}
+	case "report":
+		// Reports go from moderators to the administrator.
+		if role, err := GetUserRole(db, userID); err != nil || role != "moderator" {
+			ErrorHandler(w, "Only moderators can report comments", http.StatusForbidden)
+			return errors.New("forbidden")
+		}
+		if err := database.ReportComment(db, commentID, userID, r.FormValue("reason")); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
 	case "update":
 		newContent := r.FormValue("content")
 		if newContent == "" {

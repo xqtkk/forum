@@ -75,6 +75,10 @@ func newMux() *http.ServeMux {
 	mux.Handle("/static/", noCacheAssets(http.StripPrefix("/static/", http.FileServer(http.Dir("./static")))))
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
 	mux.HandleFunc("/healthz", handlers.HealthHandler)
+	mux.HandleFunc("/rss.xml", handlers.RSSHandler)
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/static/favicon.svg", http.StatusMovedPermanently)
+	})
 	routes := map[string]http.HandlerFunc{
 		"/": handlers.HomeHandler, "/register": handlers.RegisterHandler, "/login": handlers.LoginHandler, "/logout": handlers.LogoutHandler,
 		"/create-post": handlers.CreatePostHandler, "/edit-post": handlers.EditPostHandler, "/post": handlers.PostHandler, "/comment": handlers.CommentHandler,
@@ -163,10 +167,7 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
+		host := handlers.ClientIP(r)
 		now := time.Now()
 		clientLimits.Lock()
 		for key, value := range clientLimits.entries {

@@ -17,6 +17,7 @@ func parsePage(name string) (*template.Template, error) {
 var templateFuncs = template.FuncMap{
 	"when":       timeTag,
 	"auditLabel": auditLabel,
+	"list":       func(items ...string) []string { return items },
 	"highlight":  highlightText,
 	"plain":      plainText,
 	"until":      formatUTC,

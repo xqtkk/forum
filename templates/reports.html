@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Reports</title>
-<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
 <body class="page-reports">
 {{template "site-header" .}}
 <main>
   <section class="content">
     <h1>Open reports</h1>
-    <p class="muted">Moderators report posts to you. Delete the post or keep it — the moderator gets your answer as a notification.</p>
+    <p class="muted">Moderators report posts and comments to you. Delete or keep them — the moderator gets your answer as a notification.</p>
     {{if .Reports}}
     <table>
       <tr>
@@ -38,7 +38,28 @@
       {{end}}
     </table>
     {{else}}
-    <p class="no-posts">No open reports.</p>
+    <p class="no-posts">No open reports on posts.</p>
+    {{end}}
+    <h2>Comments</h2>
+    {{if .CommentReports}}
+    <table>
+      <tr><th>Comment</th><th>Reason</th><th>Reported by</th><th>Decision</th></tr>
+      {{range .CommentReports}}
+      <tr>
+        <td><a href="/post?id={{.PostID}}&comment={{.CommentID}}#comment-{{.CommentID}}"><strong>{{.Author}}</strong> in “{{.PostTitle}}”</a><p class="report-excerpt">{{plain .Content}}</p></td>
+        <td>{{if .Reason}}<span class="reason-tag reason-{{.Reason}}">{{.Reason}}</span>{{end}}</td>
+        <td>{{.Reporter}}</td>
+        <td><div class="action-buttons">
+          <form method="post" action="/reports?action=delete-comment&id={{.ID}}" data-confirm="Delete this comment and its replies? The moderator will be told.">
+            <button type="submit" class="delete-button small">Delete comment</button>
+          </form>
+          <form method="post" action="/reports?action=keep-comment&id={{.ID}}"><button type="submit" class="small">Keep comment</button></form>
+        </div></td>
+      </tr>
+      {{end}}
+    </table>
+    {{else}}
+    <p class="no-posts">No open reports on comments.</p>
     {{end}}
   </section>
 </main>

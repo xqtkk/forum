@@ -8,6 +8,7 @@ import (
 	"forum/database"
 	"log"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -118,6 +119,7 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 		return
 	}
+	commentSort := sortComments(comments, r.URL.Query().Get("csort"))
 	shown := commentsToShow(comments, r)
 	data["Creator"] = creator
 	data["Post"] = post
@@ -125,10 +127,17 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 	data["CommentTotal"] = countComments(comments)
 	if more := len(comments) - shown; more > 0 {
 		data["MoreComments"] = more
-		data["MoreCommentsURL"] = fmt.Sprintf("/post?id=%d&comments=%d#more-comments", postID, shown+commentPage)
+		data["MoreCommentsURL"] = fmt.Sprintf("/post?id=%d&csort=%s&comments=%d#more-comments", postID, commentSort, shown+commentPage)
 	}
 	data["SessionUserID"] = UserID
 	data["ReportReasons"] = database.ReportReasons
+	data["CommentSort"] = commentSort
+	data["BaseURL"] = baseURL()
+	excerpt := []rune(strings.Join(strings.Fields(plainText(post.Content)), " "))
+	if len(excerpt) > 200 {
+		excerpt = append(excerpt[:197], '…')
+	}
+	data["Excerpt"] = string(excerpt)
 	renderPage(w, "post.html", data)
 }
 
@@ -306,6 +315,22 @@ func commentsToShow(threads []database.Comment, r *http.Request) int {
 		shown = len(threads)
 	}
 	return shown
+}
+
+// sortComments orders the threads (replies stay in time order under their
+// comment) and returns the order used: old, new or top.
+func sortComments(threads []database.Comment, order string) string {
+	switch order {
+	case "new":
+		sort.SliceStable(threads, func(i, j int) bool { return threads[i].ID > threads[j].ID })
+	case "top":
+		sort.SliceStable(threads, func(i, j int) bool {
+			return threads[i].LikeCount-threads[i].DislikeCount > threads[j].LikeCount-threads[j].DislikeCount
+		})
+	default:
+		order = "old"
+	}
+	return order
 }
 
 func countComments(threads []database.Comment) int {

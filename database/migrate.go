@@ -124,10 +124,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 10 {
+	if version > 11 {
 		return fmt.Errorf("database schema %d is newer than this application", version)
 	}
-	if version == 10 {
+	if version == 11 {
 		return CheckIntegrity(db)
 	}
 	conn, err := db.Conn(context.Background())
@@ -331,6 +331,43 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
+	if version < 11 {
+		for _, q := range []string{
+			// Pinned posts stay on top of the feed; locked posts take no new comments.
+			"ALTER TABLE posts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE posts ADD COLUMN locked INTEGER NOT NULL DEFAULT 0",
+			// Moderators can report a comment as well as a post.
+			"ALTER TABLE reports ADD COLUMN comment_id INTEGER REFERENCES comments(id) ON DELETE CASCADE",
+			// Polls: one vote per member per post.
+			"CREATE TABLE poll_options(id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, label TEXT NOT NULL, position INTEGER NOT NULL)",
+			"CREATE INDEX poll_options_post ON poll_options(post_id,position)",
+			"CREATE TABLE poll_votes(post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, option_id INTEGER NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(post_id,user_id))",
+			// Earlier versions of edited posts.
+			"CREATE TABLE post_revisions(id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, title TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+			"CREATE INDEX post_revisions_post ON post_revisions(post_id,id)",
+			// Several images per post, each with a small copy for the feed.
+			"CREATE TABLE post_images(id INTEGER PRIMARY KEY, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, path TEXT NOT NULL, thumb_path TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0)",
+			"CREATE INDEX post_images_post ON post_images(post_id,position)",
+			"INSERT INTO post_images(post_id,path,position) SELECT id,image_path,0 FROM posts WHERE image_path IS NOT NULL AND image_path<>''",
+			// Follows: kind is post, category or user.
+			"CREATE TABLE subscriptions(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK(kind IN('post','category','user')), target_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,kind,target_id))",
+			"CREATE INDEX subscriptions_target ON subscriptions(kind,target_id)",
+			// Direct messages between two members.
+			"CREATE TABLE messages(id INTEGER PRIMARY KEY, sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, body TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, read_at TEXT)",
+			"CREATE INDEX messages_recipient ON messages(recipient_id,read_at)",
+			"CREATE INDEX messages_pair ON messages(sender_id,recipient_id,id)",
+			// Two-step sign-in with an authenticator app.
+			"ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''",
+			"ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0",
+			"CREATE TABLE recovery_codes(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, PRIMARY KEY(user_id,code_hash))",
+			"CREATE TABLE login_challenges(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, attempts INTEGER NOT NULL DEFAULT 0, expires_at TEXT NOT NULL)",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
 	rows, err := tx.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -340,7 +377,7 @@ func migrate(db *sql.DB) error {
 	if invalid {
 		return fmt.Errorf("foreign key validation failed; migration rolled back")
 	}
-	if _, err = tx.Exec("PRAGMA user_version=10"); err != nil {
+	if _, err = tx.Exec("PRAGMA user_version=11"); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -3,8 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>View Post</title>
-<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+    <title>{{.Post.Title}} · Forum</title>
+    <meta name="description" content="{{.Excerpt}}">
+    <meta property="og:type" content="article"><meta property="og:site_name" content="Forum">
+    <meta property="og:title" content="{{.Post.Title}}"><meta property="og:description" content="{{.Excerpt}}">
+    <meta property="og:url" content="{{.BaseURL}}/post?id={{.Post.ID}}">{{if .Post.ImagePath}}<meta property="og:image" content="{{.BaseURL}}/{{.Post.ImagePath}}"><meta name="twitter:card" content="summary_large_image">{{else}}<meta name="twitter:card" content="summary">{{end}}
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
@@ -59,8 +63,8 @@
         </section>
 
         <!-- Comments Section -->
-        <section class="comments-section">
-            <h2>Comments{{if .CommentTotal}} · {{.CommentTotal}}{{end}}</h2>
+        <section class="comments-section" id="comments">
+            <div class="comments-heading"><h2>Comments{{if .CommentTotal}} · {{.CommentTotal}}{{end}}</h2>{{if and .CommentTotal (gt .CommentTotal 1)}}<nav class="comment-sort" aria-label="Sort comments">{{range $o := (list "old" "new" "top")}}<a href="/post?id={{$.Post.ID}}&csort={{$o}}#comments" {{if eq $.CommentSort $o}}aria-current="true"{{end}}>{{if eq $o "old"}}Oldest{{else if eq $o "new"}}Newest{{else}}Top{{end}}</a>{{end}}</nav>{{end}}</div>
             {{if .Post.Comments}}
             <ul class="comments-list">
                 {{range .Comments }}
@@ -115,6 +119,13 @@
             <div class="editor-actions"><button type="submit" class="update-button">Confirm update</button><button type="button" data-cancel-editor>Cancel</button></div>
         </form></details>
         {{end}}
+        <button type="button" class="icon-button copy-link" data-copy-link="/post?id={{$root.Post.ID}}&comment={{$c.ID}}#comment-{{$c.ID}}" aria-label="Copy link to this comment" title="Copy link"><span class="icon icon-copy" aria-hidden="true"></span></button>
+        {{if and (eq $root.UserRole "moderator") (ne $c.UserID $root.SessionUserID)}}
+        <details class="comment-editor report-menu"><summary class="icon-button" aria-label="Report comment" title="Report"><span class="icon icon-flag" aria-hidden="true"></span></summary>
+        <form method="post" action="/comment?id={{$c.ID}}&action=report" class="report-form"><p class="report-title">Report to the administrator as…</p>
+        {{range $root.ReportReasons}}<label class="report-reason"><input type="radio" name="reason" value="{{.}}" required><span>{{.}}</span></label>{{end}}
+        <button type="submit" class="primary small">Send report</button></form></details>
+        {{end}}
         {{if or (eq $c.UserID $root.SessionUserID) (eq $root.UserRole "admin")}}
         <form method="post" action="/comment?id={{$c.ID}}&action=delete"{{if $c.Replies}} data-confirm="Delete this comment and its {{len $c.Replies}} replies? This cannot be undone."{{end}}>
             <button type="submit" class="delete-button icon-button" aria-label="Delete comment" title="Delete"><span class="icon icon-trash" aria-hidden="true"></span></button>
@@ -122,7 +133,7 @@
         {{end}}
     </div>
     {{else}}
-    <p class="reaction-counts"><span title="Likes"><span class="icon icon-like" aria-hidden="true"></span>{{ $c.LikeCount }}</span><span title="Dislikes"><span class="icon icon-dislike" aria-hidden="true"></span>{{ $c.DislikeCount }}</span></p>
+    <p class="reaction-counts"><button type="button" class="icon-button copy-link" data-copy-link="/post?id={{$root.Post.ID}}&comment={{$c.ID}}#comment-{{$c.ID}}" aria-label="Copy link to this comment" title="Copy link"><span class="icon icon-copy" aria-hidden="true"></span></button><span title="Likes"><span class="icon icon-like" aria-hidden="true"></span>{{ $c.LikeCount }}</span><span title="Dislikes"><span class="icon icon-dislike" aria-hidden="true"></span>{{ $c.DislikeCount }}</span></p>
     {{end}}
     {{if $c.Replies}}
     <ul class="comment-replies">

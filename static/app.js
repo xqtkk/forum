@@ -180,3 +180,26 @@ document.querySelectorAll('textarea[data-preview]').forEach((field,index)=>{
 });
 // A select with data-autosubmit sends its form when changed (journal filter).
 document.querySelectorAll('select[data-autosubmit]').forEach(select=>select.addEventListener('change',()=>select.form.submit()));
+// Copy a link to a comment.
+document.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-copy-link]');
+ if(!button)return;
+ const url=new URL(button.dataset.copyLink,window.location.origin).href;
+ let done=false;
+ try{await navigator.clipboard.writeText(url);done=true;}catch{
+  const area=document.createElement('textarea');area.value=url;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
+  try{done=document.execCommand('copy');}catch{}area.remove();
+ }
+ button.classList.toggle('copied',done);button.title=done?'Link copied':'Press Ctrl+C to copy: '+url;
+ if(!done)window.prompt('Copy this link',url);
+ window.setTimeout(()=>{button.classList.remove('copied');button.title='Copy link';},1800);
+});
+// Character counters under fields with a maximum length.
+document.querySelectorAll('textarea[maxlength], input[data-draft][maxlength]').forEach(field=>{
+ const max=Number(field.maxLength);if(!max||max<0)return;
+ const counter=document.createElement('span');counter.className='char-counter';counter.setAttribute('aria-live','polite');
+ const update=()=>{const n=field.value.length;counter.textContent=n?`${n.toLocaleString()} / ${max.toLocaleString()}`:'';counter.classList.toggle('near-limit',n>max*0.9);};
+ (field.closest('.form-group')||field.parentElement).append(counter);
+ field.addEventListener('input',update);update();
+});
+document.querySelectorAll('[data-history-back]').forEach(link=>link.addEventListener('click',event=>{if(window.history.length>1){event.preventDefault();window.history.back();}}));

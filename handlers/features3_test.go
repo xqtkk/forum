@@ -248,3 +248,63 @@ func TestHighlightPreviewHealthAndStream(t *testing.T) {
 		t.Fatalf("stream: %q %q", w.Header().Get("Content-Type"), w.Body.String())
 	}
 }
+
+func TestBatchOneExtras(t *testing.T) {
+	testDB(t)
+	writer := addUser(t, "rss@example.test", "rss_writer", "user")
+	mod := addUser(t, "mod2@example.test", "mod_two", "moderator")
+	addUser(t, "adm2@example.test", "adm_two", "admin")
+	db, _ := database.OpenDB()
+	defer db.Close()
+	database.CreatePost(db, "Feed <post>", "**Body** text", writer, []int{2}, "2026-01-01 00:00:00", "")
+	database.AddComment(db, 1, writer, "first")
+	database.AddComment(db, 1, mod, "second")
+	db.Exec("UPDATE comments SET liked=5 WHERE id=1")
+	// RSS
+	w := getPage(RSSHandler, "/rss.xml?category_id=2", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "<title>Feed &lt;post&gt;</title>") || !strings.Contains(w.Body.String(), "Body text") {
+		t.Fatalf("rss: %d %s", w.Code, w.Body.String())
+	}
+	if w := getPage(RSSHandler, "/rss.xml?category_id=1", nil); strings.Contains(w.Body.String(), "Feed &lt;post&gt;") {
+		t.Fatal("rss category filter")
+	}
+	// Comment order and link previews
+	page := getPage(PostHandler, "/post?id=1&csort=new", nil).Body.String()
+	if strings.Index(page, "second") > strings.Index(page, "first") || !strings.Contains(page, `property="og:title" content="Feed &lt;post&gt;"`) {
+		t.Fatal("newest-first order or og:title missing")
+	}
+	page = getPage(PostHandler, "/post?id=1&csort=top", nil).Body.String()
+	if strings.Index(page, "first") > strings.Index(page, "second") {
+		t.Fatal("top order")
+	}
+	// Comment reports
+	modCookie := loginCookie(t, "mod2@example.test")
+	writerCookie := loginCookie(t, "rss@example.test")
+	if w := submit(CommentHandler, "/comment?id=1&action=report", url.Values{"reason": {"obscene"}}, writerCookie); w.Code != 403 {
+		t.Fatalf("user reported a comment: %d", w.Code)
+	}
+	if w := submit(CommentHandler, "/comment?id=1&action=report", url.Values{"reason": {"obscene"}}, modCookie); w.Code != 303 {
+		t.Fatalf("moderator report: %d %s", w.Code, w.Body.String())
+	}
+	reports, _ := database.OpenCommentReports(db)
+	if len(reports) != 1 || reports[0].Author != "rss_writer" {
+		t.Fatalf("reports: %+v", reports)
+	}
+	admin := loginCookie(t, "adm2@example.test")
+	if page := getPage(ReportsHandler, "/reports", admin).Body.String(); !strings.Contains(page, "Delete comment") {
+		t.Fatal("reports page lacks comment reports")
+	}
+	if w := submit(ReportsHandler, fmt.Sprintf("/reports?action=delete-comment&id=%d", reports[0].ID), url.Values{}, admin); w.Code != 302 {
+		t.Fatalf("delete comment: %d", w.Code)
+	}
+	var left, told int
+	db.QueryRow("SELECT COUNT(*) FROM comments WHERE id=1").Scan(&left)
+	db.QueryRow("SELECT COUNT(*) FROM notifications WHERE user_id=? AND notification_type LIKE 'Your report was resolved%'", mod).Scan(&told)
+	if left != 0 || told != 1 {
+		t.Fatalf("comment left %d, moderator told %d", left, told)
+	}
+	// 404 page offers search
+	if w := getPage(HomeHandler, "/no-such-page", nil); w.Code != 404 || !strings.Contains(w.Body.String(), "Search discussions") {
+		t.Fatalf("404: %d", w.Code)
+	}
+}

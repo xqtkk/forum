@@ -40,9 +40,33 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Invalid report ID", http.StatusBadRequest)
 			return
 		}
+		if action == "keep-comment" || action == "delete-comment" {
+			var commentID int
+			var author, content string
+			if err := db.QueryRow(`SELECT r.comment_id,COALESCE(u.username,''),c.content FROM reports r JOIN comments c ON c.id=r.comment_id
+				LEFT JOIN users u ON u.id=c.user_id WHERE r.id=? AND r.status='open'`, reportIDInt).Scan(&commentID, &author, &content); err != nil {
+				ErrorHandler(w, "Report not found", http.StatusNotFound)
+				return
+			}
+			deleteIt := action == "delete-comment"
+			if err := database.ResolveCommentReports(db, commentID, deleteIt); err != nil {
+				ErrorHandler(w, "Unable to resolve the report", http.StatusInternalServerError)
+				return
+			}
+			if runes := []rune(content); len(runes) > 80 {
+				content = string(runes[:80]) + "…"
+			}
+			if deleteIt {
+				database.Audit(db, v.ID, database.AuditCommentDeleted, "comment", commentID, "After report: "+author+": "+content)
+			} else {
+				database.Audit(db, v.ID, database.AuditReportResolved, "comment", commentID, "Kept comment: "+author+": "+content)
+			}
+			http.Redirect(w, r, "/reports", http.StatusFound)
+			return
+		}
 
 		var postID int
-		if err := db.QueryRow("SELECT post_id FROM reports WHERE id = ? AND status='open'", reportIDInt).Scan(&postID); err != nil {
+		if err := db.QueryRow("SELECT post_id FROM reports WHERE id = ? AND status='open' AND comment_id IS NULL", reportIDInt).Scan(&postID); err != nil {
 			ErrorHandler(w, "Report not found", http.StatusNotFound)
 			return
 		}
@@ -78,7 +102,7 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 		FROM reports
 		LEFT JOIN posts ON reports.post_id = posts.id
 		LEFT JOIN users ON reports.reported_by = users.id
-		WHERE reports.status = 'open'
+		WHERE reports.status = 'open' AND reports.comment_id IS NULL
 		ORDER BY reports.id
 	`)
 	if err != nil {
@@ -125,6 +149,10 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Reports"] = reports
+	if data["CommentReports"], err = database.OpenCommentReports(db); err != nil {
+		ErrorHandler(w, "Unable to load comment reports", http.StatusInternalServerError)
+		return
+	}
 
 	// Отправляем данные в шаблон
 	err = executeTemplate(w, tmpl, data)
