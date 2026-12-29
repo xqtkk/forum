@@ -35,6 +35,8 @@ type Comment struct {
 	ContentHTML template.HTML
 	// Hidden is set when the viewer blocked the author.
 	Hidden bool
+	// New marks a comment written since the viewer last opened the post.
+	New bool
 }
 
 type Post struct {
@@ -50,6 +52,17 @@ type Post struct {
 	LikeCount    int
 	DislikeCount int
 	ImagePath    string
+	// SolvedCommentID is the comment the author marked as the answer.
+	SolvedCommentID int
+	// Views counts how often the post was opened (once an hour per reader).
+	Views int
+	// PublishAt is when a scheduled post goes out (UTC); empty otherwise.
+	PublishAt string
+	// NewComments counts comments since the viewer last opened the post;
+	// IsNew marks a post published since the viewer's previous feed visit.
+	NewComments  int
+	IsNew        bool
+	Solved       bool
 	Reaction     string
 	Comments     []Comment // Добавляем список комментариев
 	CreatedAt    string
@@ -127,7 +140,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			p.pinned, p.locked,
 			EXISTS(SELECT 1 FROM subscriptions s WHERE s.kind='post' AND s.target_id=p.id AND s.user_id=?),
 			` + ReputationSQL + `,
-			(SELECT COUNT(*) FROM post_revisions r WHERE r.post_id=p.id)
+			(SELECT COUNT(*) FROM post_revisions r WHERE r.post_id=p.id),
+			COALESCE(p.solved_comment_id,0), p.views, COALESCE(p.publish_at,'')
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id 
 		WHERE p.id = ?`
@@ -136,7 +150,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	row := db.QueryRow(query, userID, userID, userID, postID)
 
 	// Проверяем ошибку при сканировании
-	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited, &post.CreatedAt, &post.AuthorRole, &post.Bookmarked, &post.Pinned, &post.Locked, &post.Subscribed, &post.AuthorReputation, &post.Revisions)
+	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited, &post.CreatedAt, &post.AuthorRole, &post.Bookmarked, &post.Pinned, &post.Locked, &post.Subscribed, &post.AuthorReputation, &post.Revisions, &post.SolvedCommentID, &post.Views, &post.PublishAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return post, fmt.Errorf("post with ID %d not found", postID)

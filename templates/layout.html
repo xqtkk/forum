@@ -20,3 +20,5 @@
 {{define "site-footer"}}<footer class="site-footer"><a href="/">forum /</a><span>{{t "A place for good conversations."}}</span></footer>{{end}}
 
 {{define "pagination"}}{{if or .PreviousURL .NextURL}}<nav class="pagination" aria-label="{{t "Pagination"}}">{{if .PreviousURL}}<a class="button quiet small" href="{{.PreviousURL}}">{{t "← Previous"}}</a>{{end}}<span>{{t "Page"}} {{.Page}} {{t "of"}} {{.TotalPages}}</span>{{if .NextURL}}<a class="button quiet small" href="{{.NextURL}}">{{t "Next →"}}</a>{{end}}</nav>{{end}}{{end}}
+
+{{define "search-tabs"}}<nav class="search-tabs" aria-label="{{t "Search in"}}">{{range .}}<a href="{{.URL}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{t .Label}}</a>{{end}}</nav>{{end}}

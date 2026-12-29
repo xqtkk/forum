@@ -120,6 +120,25 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
+	// Views and "new since your last visit".
+	if !post.Pending() {
+		countView := false
+		if loggedIn {
+			prev, counts, err := database.RecordVisit(db, UserID, postID)
+			if err != nil {
+				ErrorHandler(w, "Unable to load post", http.StatusInternalServerError)
+				return
+			}
+			markNew(comments, prev, UserID)
+			countView = counts
+		} else {
+			countView = firstViewThisHour(ClientIP(r), postID)
+		}
+		if countView {
+			_ = database.AddView(db, postID)
+			post.Views++
+		}
+	}
 	data, err := pageData(db, v)
 	if err != nil {
 		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
@@ -197,6 +216,20 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			return err
 		}
 		database.Audit(db, userID, map[string]string{"pin": database.AuditPostPinned, "unpin": database.AuditPostUnpinned, "lock": database.AuditPostLocked, "unlock": database.AuditPostUnlocked}[action], "post", postID, database.PostTitle(db, postID))
+	case "answer", "unanswer":
+		var author int
+		if err := db.QueryRow("SELECT author_id FROM posts WHERE id=?", postID).Scan(&author); err != nil || (author != userID && !moders) {
+			ErrorHandler(w, "Only the author of the question can choose the answer", http.StatusForbidden)
+			return errors.New("forbidden")
+		}
+		commentID := 0
+		if action == "answer" {
+			commentID, _ = strconv.Atoi(r.FormValue("comment"))
+		}
+		if err := database.SetAnswer(db, postID, commentID); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
 	case "follow":
 		if _, err := database.ToggleSubscription(db, userID, "post", postID); err != nil {
 			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
@@ -384,6 +417,17 @@ func sortComments(threads []database.Comment, order string) string {
 		order = "old"
 	}
 	return order
+}
+
+// markNew flags comments written by others since the viewer's last visit.
+func markNew(threads []database.Comment, since string, viewerID int) {
+	if since == "" {
+		return
+	}
+	for i := range threads {
+		threads[i].New = threads[i].UserID != viewerID && threads[i].CreatedAt > since
+		markNew(threads[i].Replies, since, viewerID)
+	}
 }
 
 // hideBlocked folds away comments by members the viewer blocked; the

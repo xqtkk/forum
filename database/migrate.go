@@ -381,8 +381,12 @@ func migrate(db *sql.DB) error {
 			"ALTER TABLE posts ADD COLUMN views INTEGER NOT NULL DEFAULT 0",
 			"CREATE TABLE post_visits(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, seen_at TEXT NOT NULL, PRIMARY KEY(user_id,post_id))",
 			"ALTER TABLE users ADD COLUMN last_feed_visit TEXT",
-			// Notification kinds a member turned off.
+			// Notification kinds a member turned off; kind is a LIKE pattern
+			// for notification_type. The trigger drops muted ones at once.
 			"CREATE TABLE notification_mutes(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, PRIMARY KEY(user_id,kind))",
+			`CREATE TRIGGER notification_mutes_apply AFTER INSERT ON notifications
+				WHEN EXISTS(SELECT 1 FROM notification_mutes m WHERE m.user_id=new.user_id AND new.notification_type LIKE m.kind)
+				BEGIN DELETE FROM notifications WHERE id=new.id; END`,
 			// Weekly email digest.
 			"ALTER TABLE users ADD COLUMN digest_weekly INTEGER NOT NULL DEFAULT 0",
 			"ALTER TABLE users ADD COLUMN digest_sent_at TEXT",

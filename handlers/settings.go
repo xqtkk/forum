@@ -280,11 +280,12 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	data["Notice"] = map[string]string{
-		"linked":       "Provider connected successfully.",
-		"verification": "Verification email requested. Check your inbox.",
-		"password":     "Password updated.",
-		"email-sent":   "We sent a confirmation link to the new address. Your email changes when you open it.",
-		"2fa-off":      "Two-factor authentication is off. Signing in needs only your password again.",
+		"linked":        "Provider connected successfully.",
+		"verification":  "Verification email requested. Check your inbox.",
+		"password":      "Password updated.",
+		"email-sent":    "We sent a confirmation link to the new address. Your email changes when you open it.",
+		"2fa-off":       "Two-factor authentication is off. Signing in needs only your password again.",
+		"notifications": "Notification settings saved.",
 	}[r.URL.Query().Get("notice")]
 	var twoFactor bool
 	var recoveryLeft int
@@ -293,10 +294,41 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["TwoFactor"], data["RecoveryLeft"] = twoFactor, recoveryLeft
+	muted, err := database.MutedGroups(db, v.ID)
+	if err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	var groups []map[string]interface{}
+	for _, g := range database.MuteGroups {
+		groups = append(groups, map[string]interface{}{"Key": g.Key, "Label": g.Label, "On": !muted[g.Key]})
+	}
+	data["NotificationGroups"] = groups
 	if data["Blocked"], err = database.BlockedMembers(db, v.ID); err != nil {
 		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
 		return
 	}
 	data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
 	renderPage(w, "settings.html", data)
+}
+
+// NotificationSettingsHandler saves which kinds of notifications a member
+// gets. Each group arrives as a checkbox; an unticked box turns it off.
+func NotificationSettingsHandler(w http.ResponseWriter, r *http.Request) {
+	v, h, ok := settingsForm(w, r)
+	if !ok {
+		return
+	}
+	defer h.release()
+	off := map[string]bool{}
+	for _, g := range database.MuteGroups {
+		if r.FormValue("notify_"+g.Key) != "on" {
+			off[g.Key] = true
+		}
+	}
+	if err := database.SetMutedGroups(h.DB, v.ID, off); err != nil {
+		ErrorHandler(w, "Unable to save settings", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/settings?notice=notifications#notifications", http.StatusSeeOther)
 }

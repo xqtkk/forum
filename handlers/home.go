@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"database/sql"
 	"forum/database"
 	"net/http"
 	"net/url"
@@ -56,7 +57,7 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 	if sort == database.SortRelevant && search == "" {
 		sort = database.SortNew
 	}
-	feed := database.FeedQuery{CategoryID: categoryID, Search: search, Sort: sort, ViewerID: v.ID, Limit: 20, Offset: (page - 1) * 20}
+	feed := database.FeedQuery{CategoryID: categoryID, Search: search, Sort: sort, ViewerID: v.ID, NewSince: feedNewSince(w, r, db, v.ID), Limit: 20, Offset: (page - 1) * 20}
 	posts, err := database.GetFeed(db, feed)
 	if err != nil {
 		ErrorHandler(w, "Error fetching posts", http.StatusInternalServerError)
@@ -131,6 +132,13 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 		{Label: "Top", URL: link(selectedCategory, database.SortTop), Active: sort == database.SortTop},
 		{Label: "Most discussed", URL: link(selectedCategory, database.SortDiscussed), Active: sort == database.SortDiscussed},
 	}...)
+	data["SearchTabs"] = searchTabs(search, "posts")
+	if search == "" && page == 1 {
+		if data["Trending"], err = database.Trending(db, v.ID, 5); err != nil {
+			ErrorHandler(w, "Error fetching posts", http.StatusInternalServerError)
+			return
+		}
+	}
 	data["ClearSearchURL"] = func() string {
 		q := url.Values{}
 		if selectedCategory > 0 {
@@ -146,4 +154,31 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 	}()
 	setPagination(data, r, page, total)
 	renderPage(w, "home.html", data)
+}
+
+// feedNewSince is the moment before which feed posts are not "new" for the
+// viewer: their previous visit. It is kept in a short cookie so the marks
+// survive reloads and paging for half an hour, then the next visit counts.
+func feedNewSince(w http.ResponseWriter, r *http.Request, db *sql.DB, userID int) string {
+	if userID == 0 {
+		return ""
+	}
+	if c, err := r.Cookie("feed_since"); err == nil {
+		if since, err := url.QueryUnescape(c.Value); err == nil && (since == "-" || len(since) == len("2006-01-02 15:04:05")) {
+			if since == "-" {
+				return ""
+			}
+			return since
+		}
+	}
+	prev, err := database.FeedVisit(db, userID)
+	if err != nil {
+		return ""
+	}
+	value := prev
+	if value == "" {
+		value = "-"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "feed_since", Value: url.QueryEscape(value), Path: "/", MaxAge: 1800, HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode})
+	return prev
 }
