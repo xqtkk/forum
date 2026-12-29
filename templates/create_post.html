@@ -1,33 +1,37 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Create Post</title>
-<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+    <title>{{t "Create Post"}}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-create-post">
     {{template "site-header" .}}
     <main>
         <section class="content">
-            <h1 class="page-title">Create a New Post</h1>
+            <h1 class="page-title">{{t "Create a New Post"}}</h1>
             {{if .Check}}
-            <p id="check" style="color: red;">{{.Check}}</p>
+            <p id="check" style="color: red;">{{t .Check}}</p>
             {{end}}
             <form action="/create-post" method="POST" class="create-post-form" enctype="multipart/form-data">
-                <label for="title" class="form-label">Post Title:</label>
-                <input type="text" id="title" name="title" data-draft="new-post-title" maxlength="200" class="form-input" placeholder="Enter your post title" required>
-                <label for="content" class="form-label">Post Content:</label>
-                <textarea id="content" name="content" maxlength="20000" class="form-textarea" placeholder="Write your post content here" required data-preview data-draft="new-post"></textarea>
-                <fieldset class="category-chips" aria-label="Categories">
+                <label for="title" class="form-label">{{t "Post Title:"}}</label>
+                <input type="text" id="title" name="title" data-draft="new-post-title" maxlength="200" class="form-input" placeholder="{{t "Enter your post title"}}" required>
+                <label for="content" class="form-label">{{t "Post Content:"}}</label>
+                <textarea id="content" name="content" maxlength="20000" class="form-textarea" placeholder="{{t "Write your post content here"}}" required data-preview data-draft="new-post"></textarea>
+                <fieldset class="category-chips" aria-label="{{t "Categories"}}">
                     {{range .Category}}
                     <label class="category-chip"><input type="checkbox" name="category_ids" value="{{.ID}}"><span>{{.Name}}</span></label>
                     {{end}}
                 </fieldset>
-                <label for="image" class="form-label">Upload Image:</label>
-                <input type="file" id="image" data-image-input name="image" class="form-input" accept="image/*">
-                <div class="image-preview" data-image-preview hidden><img data-preview-image alt="Selected image preview"><p data-preview-name></p><button type="button" data-clear-image>Remove selected image</button></div><p class="field-hint" data-image-error role="status"></p>
+                <label for="image" class="form-label">{{t "Images"}} <span class="muted">{{t "(up to 4, 20 MB each)"}}</span></label>
+                <input type="file" id="image" data-image-input name="image" class="form-input" accept="image/png,image/jpeg,image/gif" multiple>
+                <div class="image-preview" data-image-preview hidden><img data-preview-image alt="{{t "Selected image preview"}}"><p data-preview-name></p><button type="button" data-clear-image>{{t "Remove selected image"}}</button></div><p class="field-hint" data-image-error role="status"></p>
+                <details class="poll-editor"><summary><span class="icon icon-poll" aria-hidden="true"></span>{{t "Add a poll"}}</summary>
+                <label for="poll" class="form-label">{{t "Answers, one per line"}}</label>
+                <textarea id="poll" name="poll" rows="4" maxlength="1200" placeholder="{{t "Yes\nNo\nNot sure yet"}}" data-draft="new-post-poll"></textarea>
+                <p class="field-hint">{{t "2 to 10 answers. Members can vote once and change their vote."}}</p></details>
                 <input type="hidden" name="user_id" value="{{.UserID}}">
-                <button type="submit" class="create-post-button">Submit</button>
+                <button type="submit" class="create-post-button">{{t "Submit"}}</button>
             </form>
         </section>
     </main>

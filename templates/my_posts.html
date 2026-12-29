@@ -1,25 +1,25 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{.PageTitle}} · Forum</title>
-<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+    <title>{{t .PageTitle}} {{t "· Forum"}}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-my-posts">
 {{template "site-header" .}}
 
 <main>
-    <section class="content"><h1>{{.PageTitle}}</h1>
+    <section class="content"><h1>{{t .PageTitle}}</h1>
         {{range .Posts}}
         <a href="/post?id={{.ID}}" class="post-link">
             <article class="post">
-                <h2 class="post-title">{{.Title}}{{if .Pending}} <span class="status-badge">awaiting approval</span>{{end}}</h2>
+                <h2 class="post-title">{{.Title}}{{if .Pending}} <span class="status-badge">{{t "awaiting approval"}}</span>{{end}}</h2>
                 <p class="post-content">{{plain .Content}}</p>
-                <p class="post-meta">{{if .Author}}by {{.Author}} · {{end}}{{when .CreatedAt}}{{if .Category}} · <span class="category-tag">{{.Category}}</span>{{end}}</p>
+                <p class="post-meta">{{if .Author}}{{t "by"}} {{.Author}} · {{end}}{{when .CreatedAt}}{{if .Category}} · <span class="category-tag">{{.Category}}</span>{{end}}</p>
             </article>
         </a>
         {{else}}
-        <p class="no-posts">{{if .EmptyText}}{{.EmptyText}}{{else}}No posts found.{{end}}</p>
+        <p class="no-posts">{{if .EmptyText}}{{t .EmptyText}}{{else}}{{t "No posts found."}}{{end}}</p>
         {{end}}
     </section>
 </main>

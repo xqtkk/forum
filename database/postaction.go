@@ -130,6 +130,9 @@ func addComment(db *sql.DB, postID, userID, parentID int, content string) error 
 	if err = notifyMentions(tx, content, postID, commentID, userID, parentAuthor); err != nil {
 		return err
 	}
+	if err = NotifyFollowersOfComment(tx, postID, int(commentID), userID, []int{owner, parentAuthor}, content); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

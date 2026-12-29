@@ -7,6 +7,10 @@ import (
 
 // Audit actions shown in the moderation journal.
 const (
+	AuditPostPinned      = "post_pinned"
+	AuditPostUnpinned    = "post_unpinned"
+	AuditPostLocked      = "post_locked"
+	AuditPostUnlocked    = "post_unlocked"
 	AuditPostApproved    = "post_approved"
 	AuditPostRejected    = "post_rejected"
 	AuditPostDeleted     = "post_deleted"

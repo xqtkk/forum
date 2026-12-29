@@ -1,36 +1,36 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reports</title>
-<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+  <title>{{t "Reports"}}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-reports">
 {{template "site-header" .}}
 <main>
   <section class="content">
-    <h1>Open reports</h1>
-    <p class="muted">Moderators report posts to you. Delete the post or keep it — the moderator gets your answer as a notification.</p>
+    <h1>{{t "Open reports"}}</h1>
+    <p class="muted">{{t "Moderators report posts and comments to you. Delete or keep them — the moderator gets your answer as a notification."}}</p>
     {{if .Reports}}
     <table>
       <tr>
-        <th>Post</th>
-        <th>Reason</th>
-        <th>Reported by</th>
-        <th>Decision</th>
+        <th>{{t "Post"}}</th>
+        <th>{{t "Reason"}}</th>
+        <th>{{t "Reported by"}}</th>
+        <th>{{t "Decision"}}</th>
       </tr>
       {{range .Reports}}
       <tr>
         <td><a href="/post?id={{.PostID}}">{{.PostTitle}}</a></td>
-        <td>{{if .Reason}}<span class="reason-tag reason-{{.Reason}}">{{.Reason}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td>{{if .Reason}}<span class="reason-tag reason-{{.Reason}}">{{t .Reason}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         <td>{{.Reporter}}</td>
         <td>
           <div class="action-buttons">
-            <form method="post" action="/reports?action=delete&id={{.ID}}" data-confirm="Delete “{{.PostTitle}}”? The moderator will be told the post was removed.">
-              <button type="submit" class="delete-button small">Delete post</button>
+            <form method="post" action="/reports?action=delete&id={{.ID}}" data-confirm="{{t "Delete “"}}{{.PostTitle}}{{t "”? The moderator will be told the post was removed."}}">
+              <button type="submit" class="delete-button small">{{t "Delete post"}}</button>
             </form>
             <form method="post" action="/reports?action=dismiss&id={{.ID}}">
-              <button type="submit" class="small">Keep post</button>
+              <button type="submit" class="small">{{t "Keep post"}}</button>
             </form>
           </div>
         </td>
@@ -38,7 +38,28 @@
       {{end}}
     </table>
     {{else}}
-    <p class="no-posts">No open reports.</p>
+    <p class="no-posts">{{t "No open reports on posts."}}</p>
+    {{end}}
+    <h2>{{t "Comments"}}</h2>
+    {{if .CommentReports}}
+    <table>
+      <tr><th>{{t "Comment"}}</th><th>{{t "Reason"}}</th><th>{{t "Reported by"}}</th><th>{{t "Decision"}}</th></tr>
+      {{range .CommentReports}}
+      <tr>
+        <td><a href="/post?id={{.PostID}}&comment={{.CommentID}}#comment-{{.CommentID}}"><strong>{{.Author}}</strong> {{t "in “"}}{{.PostTitle}}”</a><p class="report-excerpt">{{plain .Content}}</p></td>
+        <td>{{if .Reason}}<span class="reason-tag reason-{{.Reason}}">{{t .Reason}}</span>{{end}}</td>
+        <td>{{.Reporter}}</td>
+        <td><div class="action-buttons">
+          <form method="post" action="/reports?action=delete-comment&id={{.ID}}" data-confirm="{{t "Delete this comment and its replies? The moderator will be told."}}">
+            <button type="submit" class="delete-button small">{{t "Delete comment"}}</button>
+          </form>
+          <form method="post" action="/reports?action=keep-comment&id={{.ID}}"><button type="submit" class="small">{{t "Keep comment"}}</button></form>
+        </div></td>
+      </tr>
+      {{end}}
+    </table>
+    {{else}}
+    <p class="no-posts">{{t "No open reports on comments."}}</p>
     {{end}}
   </section>
 </main>

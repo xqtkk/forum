@@ -142,37 +142,18 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Profile"], data["Own"], data["Posts"], data["Comments"], data["Tab"] = profile, own, posts, comments, tab
-	data["GoogleEnabled"], data["GitHubEnabled"], data["DiscordEnabled"] = oauthConfigured("google"), oauthConfigured("github"), oauthConfigured("discord")
+	data["Reputation"] = database.Reputation(db, target)
+	if loggedIn && !own {
+		data["FollowingUser"] = database.Following(db, v.ID, "user", target)
+	}
+	data["RequestURI"] = r.URL.RequestURI()
 	total := profile.PostCount
 	if tab == "comments" {
 		total = profile.CommentCount
 	}
 	setPagination(data, r, page, total)
 	if own {
-		var email string
-		var verified bool
-		if err = db.QueryRow("SELECT email,email_verified FROM users WHERE id=?", v.ID).Scan(&email, &verified); err != nil {
-			ErrorHandler(w, "Unable to read account", 500)
-			return
-		}
-		data["AccountEmail"], data["EmailVerified"] = email, verified
-		rows, e := db.Query("SELECT provider FROM oauth_accounts WHERE user_id=?", v.ID)
-		if e != nil {
-			ErrorHandler(w, "Unable to read connections", 500)
-			return
-		}
-		for rows.Next() {
-			var provider string
-			if err = rows.Scan(&provider); err != nil {
-				rows.Close()
-				ErrorHandler(w, "Unable to read connections", 500)
-				return
-			}
-			data["Connected"+strings.ToUpper(provider[:1])+provider[1:]] = true
-		}
-		rows.Close()
-		data["Notice"] = map[string]string{"linked": "Provider connected successfully.", "verification": "Verification email requested. Check your inbox.", "password": "Password updated.", "avatar": "Avatar updated.", "email-sent": "We sent a confirmation link to the new address. Your email changes when you open it."}[r.URL.Query().Get("notice")]
-		data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
+		data["Notice"] = map[string]string{"avatar": "Avatar updated."}[r.URL.Query().Get("notice")]
 	}
 	renderPage(w, "profile.html", data)
 }

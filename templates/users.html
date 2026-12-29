@@ -1,45 +1,45 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Users · Forum</title>
-<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+  <title>{{t "Users · Forum"}}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-users">
 {{template "site-header" .}}
 <main>
   <section class="content">
-<h1>Users</h1>
-<p class="muted">Suspended users can read the forum but cannot post, comment, react or ask for a role. Demote a moderator before suspending them.</p>
+<h1>{{t "Users"}}</h1>
+<p class="muted">{{t "Suspended users can read the forum but cannot post, comment, react or ask for a role. Demote a moderator before suspending them."}}</p>
 <table>
   <tr>
-    <th>ID</th>
-    <th>Username</th>
-    <th>Email</th>
-    <th>Role</th>
-    <th>Actions</th>
+    <th>{{t "ID"}}</th>
+    <th>{{t "Username"}}</th>
+    <th>{{t "Email"}}</th>
+    <th>{{t "Role"}}</th>
+    <th>{{t "Actions"}}</th>
   </tr>
   {{range .Users}}
   <tr>
     <td>{{.ID}}</td>
     <td><a href="/profile?id={{.ID}}">{{.Username}}</a></td>
     <td>{{.Email}}</td>
-    <td><span class="role-badge">{{.Role}}</span>{{if .BannedUntil}} <span class="role-badge banned-badge" title="Suspended until {{.BannedUntil}} UTC">suspended</span>{{end}}</td>
+    <td><span class="role-badge">{{t .Role}}</span>{{if .BannedUntil}} <span class="role-badge banned-badge" title="{{t "Suspended until"}} {{until .BannedUntil}}">{{t "suspended"}}</span>{{end}}</td>
     <td>
       <div class="action-buttons">
       {{if eq .Role "user"}}
         {{if .BannedUntil}}
-        <form method="post" action="/users?action=unban&id={{.ID}}"><button type="submit" class="small">Lift suspension</button></form>
+        <form method="post" action="/users?action=unban&id={{.ID}}"><button type="submit" class="small">{{t "Lift suspension"}}</button></form>
         {{else}}
-        <form method="post" action="/users?action=promote&id={{.ID}}"><button type="submit" class="small">Make moderator</button></form>
-        <form method="post" action="/users?action=ban&id={{.ID}}" class="ban-form" data-confirm="Suspend {{.Username}}? They will be notified.">
-          <label class="visually-hidden" for="ban-{{.ID}}">Suspend {{.Username}} for</label>
-          <select id="ban-{{.ID}}" name="duration"><option value="1d">1 day</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="forever">Until further notice</option></select>
-          <button type="submit" class="delete-button small">Suspend</button>
+        <form method="post" action="/users?action=promote&id={{.ID}}"><button type="submit" class="small">{{t "Make moderator"}}</button></form>
+        <form method="post" action="/users?action=ban&id={{.ID}}" class="ban-form" data-confirm="{{t "Suspend"}} {{.Username}}{{t "? They will be notified."}}">
+          <label class="visually-hidden" for="ban-{{.ID}}">{{t "Suspend"}} {{.Username}} {{t "for"}}</label>
+          <select id="ban-{{.ID}}" name="duration"><option value="1d">{{t "1 day"}}</option><option value="7d">{{t "7 days"}}</option><option value="30d">{{t "30 days"}}</option><option value="forever">{{t "Until further notice"}}</option></select>
+          <button type="submit" class="delete-button small">{{t "Suspend"}}</button>
         </form>
         {{end}}
       {{else if eq .Role "moderator"}}
-        <form method="post" action="/users?action=demote&id={{.ID}}"><button type="submit" class="small">Remove moderator</button></form>
+        <form method="post" action="/users?action=demote&id={{.ID}}"><button type="submit" class="small">{{t "Remove moderator"}}</button></form>
       {{end}}
       </div>
     </td>

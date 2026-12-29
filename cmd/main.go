@@ -75,6 +75,22 @@ func newMux() *http.ServeMux {
 	mux.Handle("/static/", noCacheAssets(http.StripPrefix("/static/", http.FileServer(http.Dir("./static")))))
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
 	mux.HandleFunc("/healthz", handlers.HealthHandler)
+	mux.HandleFunc("/rss.xml", handlers.RSSHandler)
+	// The app manifest and the service worker live at the site root, so the
+	// service worker may handle every page of the forum.
+	mux.HandleFunc("/manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFile(w, r, filepath.Join("static", "manifest.webmanifest"))
+	})
+	mux.HandleFunc("/sw.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFile(w, r, filepath.Join("static", "sw.js"))
+	})
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/static/favicon.svg", http.StatusMovedPermanently)
+	})
 	routes := map[string]http.HandlerFunc{
 		"/": handlers.HomeHandler, "/register": handlers.RegisterHandler, "/login": handlers.LoginHandler, "/logout": handlers.LogoutHandler,
 		"/create-post": handlers.CreatePostHandler, "/edit-post": handlers.EditPostHandler, "/post": handlers.PostHandler, "/comment": handlers.CommentHandler,
@@ -84,8 +100,9 @@ func newMux() *http.ServeMux {
 		"/reports": handlers.ReportsHandler, "/moderation": handlers.ModerationHandler, "/categories": handlers.CategoryHandler, "/users": handlers.UserListHandler,
 		"/google/login": handlers.GoogleLogin, "/google/callback": handlers.GoogleCallback, "/callback": handlers.GoogleCallback, "/github/login": handlers.GitHubLogin, "/github/callback": handlers.GitHubCallback, "/discord/login": handlers.DiscordLogin, "/discord/callback": handlers.DiscordCallback,
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
-		"/account/password": handlers.ChangePasswordHandler, "/account/change-email": handlers.ChangeEmailHandler, "/confirm-email": handlers.ConfirmEmailHandler, "/account/delete": handlers.DeleteAccountHandler,
+		"/settings": handlers.SettingsHandler, "/follow": handlers.FollowHandler, "/post-history": handlers.PostHistoryHandler, "/account/password": handlers.ChangePasswordHandler, "/account/change-email": handlers.ChangeEmailHandler, "/confirm-email": handlers.ConfirmEmailHandler, "/account/delete": handlers.DeleteAccountHandler,
 		"/audit": handlers.AuditHandler, "/stats": handlers.StatsHandler, "/preview": handlers.PreviewHandler, "/notifications/stream": handlers.NotificationStreamHandler,
+		"/messages": handlers.MessagesHandler, "/lang": handlers.LangHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
 	}
 	if handlers.DevMode() {
 		handlers.DevRoutes(mux)
@@ -124,8 +141,13 @@ func run(ctx context.Context) error {
 	if err = serverconfig.DailyBackup(db); err != nil {
 		return err
 	}
+	go func() {
+		if err := serverconfig.OffsiteBackup(ctx); err != nil {
+			log.Printf("off-site backup failed, retrying in an hour: %v", err)
+		}
+	}()
 	app := &handlers.App{DB: db}
-	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.ProtectRequests(newMux())))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
+	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.Localize(handlers.ProtectRequests(newMux()))))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
 	errorsCh := make(chan error, 1)
 	go func() {
 		log.Printf("Forum listening on %s", os.Getenv("PUBLIC_BASE_URL"))
@@ -163,10 +185,7 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
+		host := handlers.ClientIP(r)
 		now := time.Now()
 		clientLimits.Lock()
 		for key, value := range clientLimits.entries {

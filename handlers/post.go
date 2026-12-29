@@ -8,6 +8,7 @@ import (
 	"forum/database"
 	"log"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -118,17 +119,33 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
 		return
 	}
+	commentSort := sortComments(comments, r.URL.Query().Get("csort"))
 	shown := commentsToShow(comments, r)
 	data["Creator"] = creator
+	if post.Images, err = database.PostImages(db, postID); err != nil {
+		ErrorHandler(w, "Unable to load the images", http.StatusInternalServerError)
+		return
+	}
+	if post.Poll, err = database.GetPoll(db, postID, UserID); err != nil {
+		ErrorHandler(w, "Unable to load the poll", http.StatusInternalServerError)
+		return
+	}
 	data["Post"] = post
 	data["Comments"] = comments[:shown]
 	data["CommentTotal"] = countComments(comments)
 	if more := len(comments) - shown; more > 0 {
 		data["MoreComments"] = more
-		data["MoreCommentsURL"] = fmt.Sprintf("/post?id=%d&comments=%d#more-comments", postID, shown+commentPage)
+		data["MoreCommentsURL"] = fmt.Sprintf("/post?id=%d&csort=%s&comments=%d#more-comments", postID, commentSort, shown+commentPage)
 	}
 	data["SessionUserID"] = UserID
 	data["ReportReasons"] = database.ReportReasons
+	data["CommentSort"] = commentSort
+	data["BaseURL"] = baseURL()
+	excerpt := []rune(strings.Join(strings.Fields(plainText(post.Content)), " "))
+	if len(excerpt) > 200 {
+		excerpt = append(excerpt[:197], '…')
+	}
+	data["Excerpt"] = string(excerpt)
 	renderPage(w, "post.html", data)
 }
 
@@ -158,7 +175,42 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			database.Audit(db, userID, database.AuditPostDeleted, "post", postID, title)
 		}
 
+	case "pin", "unpin", "lock", "unlock":
+		if !moders {
+			ErrorHandler(w, "Only moderators and the administrator can do this", http.StatusForbidden)
+			return errors.New("forbidden")
+		}
+		var err error
+		if action == "pin" || action == "unpin" {
+			err = database.SetPinned(db, postID, action == "pin")
+		} else {
+			err = database.SetLocked(db, postID, action == "lock")
+		}
+		if err != nil {
+			ErrorHandler(w, "Unable to update the post", http.StatusInternalServerError)
+			return err
+		}
+		database.Audit(db, userID, map[string]string{"pin": database.AuditPostPinned, "unpin": database.AuditPostUnpinned, "lock": database.AuditPostLocked, "unlock": database.AuditPostUnlocked}[action], "post", postID, database.PostTitle(db, postID))
+	case "follow":
+		if _, err := database.ToggleSubscription(db, userID, "post", postID); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
+	case "vote":
+		if database.PostLocked(db, postID) {
+			ErrorHandler(w, "This discussion is closed", http.StatusForbidden)
+			return errors.New("locked")
+		}
+		option, _ := strconv.Atoi(r.FormValue("option"))
+		if err := database.Vote(db, postID, userID, option); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
 	case "comment":
+		if !moders && database.PostLocked(db, postID) {
+			ErrorHandler(w, "This discussion is closed to new comments", http.StatusForbidden)
+			return errors.New("locked")
+		}
 		commentText := r.FormValue("content")
 		if strings.TrimSpace(commentText) == "" {
 			ErrorHandler(w, "Comment text is required", http.StatusBadRequest)
@@ -306,6 +358,22 @@ func commentsToShow(threads []database.Comment, r *http.Request) int {
 		shown = len(threads)
 	}
 	return shown
+}
+
+// sortComments orders the threads (replies stay in time order under their
+// comment) and returns the order used: old, new or top.
+func sortComments(threads []database.Comment, order string) string {
+	switch order {
+	case "new":
+		sort.SliceStable(threads, func(i, j int) bool { return threads[i].ID > threads[j].ID })
+	case "top":
+		sort.SliceStable(threads, func(i, j int) bool {
+			return threads[i].LikeCount-threads[i].DislikeCount > threads[j].LikeCount-threads[j].DislikeCount
+		})
+	default:
+		order = "old"
+	}
+	return order
 }
 
 func countComments(threads []database.Comment) int {

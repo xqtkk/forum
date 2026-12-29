@@ -48,7 +48,7 @@ func checkPassword(db *sql.DB, userID int, password string) bool {
 }
 
 func settingsError(w http.ResponseWriter, r *http.Request, code string) {
-	http.Redirect(w, r, "/profile?settings="+code+"#settings", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?settings="+code, http.StatusSeeOther)
 }
 
 // ChangePasswordHandler sets a new password after checking the current one.
@@ -86,7 +86,7 @@ func ChangePasswordHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Password changed. Sign in again.", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/profile?notice=password", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?notice=password", http.StatusSeeOther)
 }
 
 // ChangeEmailHandler sends a confirmation link to a new address. The address
@@ -139,7 +139,7 @@ func ChangeEmailHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	// The old address hears about it too, in case the account was taken over.
 	_ = sendAccountMail(current, "Your Forum email is being changed", "A change of the email address on your Forum account "+v.Name+" to "+email+" was requested. If this was not you, reset your password now: "+baseURL()+"/forgot-password\n")
-	http.Redirect(w, r, "/profile?notice=email-sent", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?notice=email-sent", http.StatusSeeOther)
 }
 
 // ConfirmEmailHandler finishes an email change from the link in the email.
@@ -231,4 +231,68 @@ var settingsMessages = map[string]string{
 	"email-taken":    "That address is used by another account.",
 	"confirm-delete": "Type your username exactly to delete the account.",
 	"last-admin":     "You are the only administrator. Make someone else an administrator before deleting your account.",
+	"wrong-code":     "That authenticator or recovery code is not right.",
+}
+
+// SettingsHandler shows the signed-in user's account settings: email,
+// password, connected sign-in services and account deletion.
+func SettingsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		ErrorHandler(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	v, ok := signedInViewer(w, r)
+	if !ok {
+		return
+	}
+	db, release, err := requestDB(r)
+	if err != nil {
+		ErrorHandler(w, "Database error", http.StatusInternalServerError)
+		return
+	}
+	defer release()
+	data, err := pageData(db, v)
+	if err != nil {
+		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
+		return
+	}
+	var email string
+	var verified bool
+	if err = db.QueryRow("SELECT email,email_verified FROM users WHERE id=?", v.ID).Scan(&email, &verified); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	data["AccountEmail"], data["EmailVerified"], data["AccountName"] = email, verified, v.Name
+	data["GoogleEnabled"], data["GitHubEnabled"], data["DiscordEnabled"] = oauthConfigured("google"), oauthConfigured("github"), oauthConfigured("discord")
+	rows, err := db.Query("SELECT provider FROM oauth_accounts WHERE user_id=?", v.ID)
+	if err != nil {
+		ErrorHandler(w, "Unable to read connections", http.StatusInternalServerError)
+		return
+	}
+	for rows.Next() {
+		var provider string
+		if err = rows.Scan(&provider); err != nil {
+			rows.Close()
+			ErrorHandler(w, "Unable to read connections", http.StatusInternalServerError)
+			return
+		}
+		data["Connected"+strings.ToUpper(provider[:1])+provider[1:]] = true
+	}
+	rows.Close()
+	data["Notice"] = map[string]string{
+		"linked":       "Provider connected successfully.",
+		"verification": "Verification email requested. Check your inbox.",
+		"password":     "Password updated.",
+		"email-sent":   "We sent a confirmation link to the new address. Your email changes when you open it.",
+		"2fa-off":      "Two-factor authentication is off. Signing in needs only your password again.",
+	}[r.URL.Query().Get("notice")]
+	var twoFactor bool
+	var recoveryLeft int
+	if err = db.QueryRow("SELECT totp_enabled,(SELECT COUNT(*) FROM recovery_codes WHERE user_id=users.id) FROM users WHERE id=?", v.ID).Scan(&twoFactor, &recoveryLeft); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	data["TwoFactor"], data["RecoveryLeft"] = twoFactor, recoveryLeft
+	data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
+	renderPage(w, "settings.html", data)
 }

@@ -8,18 +8,26 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"strings"
 )
 
 func parsePage(name string) (*template.Template, error) {
-	return template.New(name).Funcs(templateFuncs).ParseFS(templateFS(), name, "layout.html")
+	return template.New(name).Funcs(templateFuncs).Funcs(pageFuncs(langEN)).ParseFS(templateFS(), name, "layout.html")
 }
 
 var templateFuncs = template.FuncMap{
 	"when":       timeTag,
 	"auditLabel": auditLabel,
+	"list":       func(items ...string) []string { return items },
 	"highlight":  highlightText,
 	"plain":      plainText,
 	"until":      formatUTC,
+	"initial": func(name string) string {
+		for _, r := range name {
+			return strings.ToUpper(string(r))
+		}
+		return "?"
+	},
 	// dict builds a map from key/value pairs, for passing several values to a sub-template.
 	"dict": func(pairs ...interface{}) (map[string]interface{}, error) {
 		if len(pairs)%2 != 0 {
@@ -40,6 +48,7 @@ var templateFuncs = template.FuncMap{
 func templatesEmbedded() fs.FS { return templates.Files }
 
 func executeTemplate(w http.ResponseWriter, tmpl *template.Template, data interface{}) error {
+	tmpl = localized(w, tmpl)
 	var body bytes.Buffer
 	if err := tmpl.Execute(&body, data); err != nil {
 		log.Printf("template=%s error=%v", tmpl.Name(), err)

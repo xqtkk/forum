@@ -5,7 +5,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /forum ./cmd && CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /forum-manage ./cmd/manage
+RUN CGO_ENABLED=1 go build -tags sqlite_fts5 -trimpath -ldflags="-s -w" -o /forum ./cmd && CGO_ENABLED=1 go build -tags sqlite_fts5 -trimpath -ldflags="-s -w" -o /forum-manage ./cmd/manage
 
 FROM alpine:3.23
 RUN apk add --no-cache ca-certificates && addgroup -g 10001 forum && adduser -D -u 10001 -G forum forum

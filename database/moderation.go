@@ -158,6 +158,9 @@ func ApprovePost(db *sql.DB, postID int) error {
 	if err = notifyPostMentions(tx, content, postID, author, nil); err != nil {
 		return err
 	}
+	if err = NotifyNewPost(tx, postID); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -193,13 +196,13 @@ func ReportPost(db *sql.DB, postID, userID int, reason string) error {
 	}
 	defer tx.Rollback()
 	var existing int
-	if err = tx.QueryRow("SELECT COUNT(*) FROM reports WHERE post_id=? AND reported_by=?", postID, userID).Scan(&existing); err != nil {
+	if err = tx.QueryRow("SELECT COUNT(*) FROM reports WHERE post_id=? AND reported_by=? AND comment_id IS NULL", postID, userID).Scan(&existing); err != nil {
 		return err
 	}
 	if existing == 0 {
 		_, err = tx.Exec("INSERT INTO reports(post_id,reported_by,status,reason) VALUES(?,?,'open',?)", postID, userID, reason)
 	} else {
-		_, err = tx.Exec("UPDATE reports SET status='open', reason=? WHERE post_id=? AND reported_by=?", reason, postID, userID)
+		_, err = tx.Exec("UPDATE reports SET status='open', reason=? WHERE post_id=? AND reported_by=? AND comment_id IS NULL", reason, postID, userID)
 	}
 	if err != nil {
 		return err
@@ -209,7 +212,7 @@ func ReportPost(db *sql.DB, postID, userID int, reason string) error {
 
 // notifyReporters answers every open report on a post and closes them.
 func notifyReporters(tx *sql.Tx, postID int, title, answer string) error {
-	rows, err := tx.Query("SELECT DISTINCT reported_by FROM reports WHERE post_id=? AND status='open'", postID)
+	rows, err := tx.Query("SELECT DISTINCT reported_by FROM reports WHERE post_id=? AND status='open' AND comment_id IS NULL", postID)
 	if err != nil {
 		return err
 	}
@@ -228,7 +231,7 @@ func notifyReporters(tx *sql.Tx, postID int, title, answer string) error {
 			return err
 		}
 	}
-	_, err = tx.Exec("UPDATE reports SET status='resolved' WHERE post_id=? AND status='open'", postID)
+	_, err = tx.Exec("UPDATE reports SET status='resolved' WHERE post_id=? AND status='open' AND comment_id IS NULL", postID)
 	return err
 }
 
@@ -265,6 +268,101 @@ func DismissReports(db *sql.DB, postID int) error {
 		return err
 	}
 	if err = notifyReporters(tx, postID, title, "Your report was reviewed: the post stays"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ReportComment sends a moderator's report about a comment to the
+// administrator. Reporting the same comment again updates the reason.
+func ReportComment(db *sql.DB, commentID, userID int, reason string) error {
+	if !validReason(reason) {
+		return fmt.Errorf("choose a report reason")
+	}
+	var postID int
+	if err := db.QueryRow("SELECT post_id FROM comments WHERE id=?", commentID).Scan(&postID); err != nil {
+		return fmt.Errorf("comment not found")
+	}
+	res, err := db.Exec("UPDATE reports SET status='open', reason=? WHERE comment_id=? AND reported_by=?", reason, commentID, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	_, err = db.Exec("INSERT INTO reports(post_id,comment_id,reported_by,status,reason) VALUES(?,?,?,'open',?)", postID, commentID, userID, reason)
+	return err
+}
+
+// CommentReport is an open report about a comment.
+type CommentReport struct {
+	ID, CommentID, PostID      int
+	PostTitle, Author, Content string
+	Reporter, Reason           string
+}
+
+// OpenCommentReports lists open comment reports, oldest first.
+func OpenCommentReports(db *sql.DB) ([]CommentReport, error) {
+	rows, err := db.Query(`SELECT r.id,r.comment_id,r.post_id,COALESCE(p.title,''),COALESCE(a.username,''),c.content,COALESCE(m.username,''),r.reason
+		FROM reports r JOIN comments c ON c.id=r.comment_id LEFT JOIN posts p ON p.id=r.post_id
+		LEFT JOIN users a ON a.id=c.user_id LEFT JOIN users m ON m.id=r.reported_by
+		WHERE r.status='open' AND r.comment_id IS NOT NULL ORDER BY r.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []CommentReport
+	for rows.Next() {
+		var c CommentReport
+		if err = rows.Scan(&c.ID, &c.CommentID, &c.PostID, &c.PostTitle, &c.Author, &c.Content, &c.Reporter, &c.Reason); err != nil {
+			return nil, err
+		}
+		list = append(list, c)
+	}
+	return list, rows.Err()
+}
+
+// ResolveCommentReports answers every open report on a comment, deleting
+// the comment when delete is true.
+func ResolveCommentReports(db *sql.DB, commentID int, delete bool) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var postID int
+	if err = tx.QueryRow("SELECT post_id FROM comments WHERE id=?", commentID).Scan(&postID); err != nil {
+		return err
+	}
+	rows, err := tx.Query("SELECT DISTINCT reported_by FROM reports WHERE comment_id=? AND status='open'", commentID)
+	if err != nil {
+		return err
+	}
+	var reporters []int
+	for rows.Next() {
+		var id int
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		reporters = append(reporters, id)
+	}
+	rows.Close()
+	answer := "Your report was reviewed: the comment stays"
+	if delete {
+		answer = "Your report was resolved: the comment was deleted"
+	}
+	for _, id := range reporters {
+		if err = notify(tx, id, answer, postID, ""); err != nil {
+			return err
+		}
+	}
+	if delete {
+		// Reports on the comment go with it (ON DELETE CASCADE).
+		if _, err = tx.Exec("DELETE FROM comments WHERE id=? OR parent_id=?", commentID, commentID); err != nil {
+			return err
+		}
+	} else if _, err = tx.Exec("UPDATE reports SET status='resolved' WHERE comment_id=? AND status='open'", commentID); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -10,6 +10,7 @@ const (
 	SortNew       = "new"
 	SortTop       = "top"
 	SortDiscussed = "discussed"
+	SortRelevant  = "relevant" // best full-text match first; only while searching
 )
 
 // FeedQuery selects published posts for the feed.
@@ -21,10 +22,18 @@ type FeedQuery struct {
 	Offset     int
 }
 
+// match is the FTS5 query for the search, or "" when LIKE is used instead.
+func (q FeedQuery) match() string {
+	if !SearchIndexReady() {
+		return ""
+	}
+	return ftsQuery(q.Search)
+}
+
 // NormalizeSort maps unknown values to SortNew.
 func NormalizeSort(sort string) string {
 	switch sort {
-	case SortTop, SortDiscussed:
+	case SortTop, SortDiscussed, SortRelevant:
 		return sort
 	}
 	return SortNew
@@ -44,9 +53,16 @@ func (q FeedQuery) where() (string, []interface{}) {
 		args = append(args, *q.CategoryID, *q.CategoryID)
 	}
 	if search := strings.TrimSpace(q.Search); search != "" {
-		conditions = append(conditions, `(p.title LIKE ? ESCAPE '\' OR p.content LIKE ? ESCAPE '\')`)
+		// Words through the full-text index (any letter case, ranked), and
+		// any other piece of text, such as "s_a" or "100%", through LIKE.
 		pattern := likePattern(search)
-		args = append(args, pattern, pattern)
+		if match := q.match(); match != "" {
+			conditions = append(conditions, `(p.id IN (SELECT rowid FROM posts_fts WHERE posts_fts MATCH ?) OR p.title LIKE ? ESCAPE '\' OR p.content LIKE ? ESCAPE '\')`)
+			args = append(args, match, pattern, pattern)
+		} else {
+			conditions = append(conditions, `(p.title LIKE ? ESCAPE '\' OR p.content LIKE ? ESCAPE '\')`)
+			args = append(args, pattern, pattern)
+		}
 	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }
@@ -58,15 +74,28 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 		COALESCE((SELECT group_concat(c.name, ', ') FROM post_categories pc JOIN categories c ON c.id=pc.category_id WHERE pc.post_id=p.id),(SELECT c.name FROM categories c WHERE c.id=p.category_id),''),
 		COALESCE(u.username,'Unknown'),p.liked,p.disliked,p.author_id,COALESCE(p.image_path,''),COALESCE(u.avatar_path,''),
 		(SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id),
-		p.updated_at IS NOT NULL, p.status, CAST(p.created_at AS TEXT), COALESCE(u.role,'')
+		p.updated_at IS NOT NULL, p.status, CAST(p.created_at AS TEXT), COALESCE(u.role,''),
+		p.pinned, p.locked, COALESCE((SELECT CASE WHEN thumb_path<>'' THEN thumb_path ELSE path END FROM post_images i WHERE i.post_id=p.id ORDER BY position LIMIT 1),''),
+		EXISTS(SELECT 1 FROM poll_options o WHERE o.post_id=p.id)
 		FROM posts p LEFT JOIN users u ON p.author_id=u.id` + where
+	// Pinned discussions stay on top in every order.
+	match := q.match()
 	switch NormalizeSort(q.Sort) {
+	case SortRelevant:
+		if match == "" {
+			query += " ORDER BY p.pinned DESC, p.created_at DESC, p.id DESC"
+			break
+		}
+		// bm25 is lower for better matches; a title hit counts five times.
+		// Posts found only as a piece of text come after the word matches.
+		query += " ORDER BY COALESCE((SELECT bm25(posts_fts, 5.0, 1.0) FROM posts_fts WHERE posts_fts MATCH ? AND rowid=p.id), 1e9), p.created_at DESC, p.id DESC"
+		args = append(args, match)
 	case SortTop:
-		query += " ORDER BY (p.liked-p.disliked) DESC, p.liked DESC, p.created_at DESC, p.id DESC"
+		query += " ORDER BY p.pinned DESC, (p.liked-p.disliked) DESC, p.liked DESC, p.created_at DESC, p.id DESC"
 	case SortDiscussed:
-		query += " ORDER BY (SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id) DESC, p.created_at DESC, p.id DESC"
+		query += " ORDER BY p.pinned DESC, (SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id) DESC, p.created_at DESC, p.id DESC"
 	default:
-		query += " ORDER BY p.created_at DESC, p.id DESC"
+		query += " ORDER BY p.pinned DESC, p.created_at DESC, p.id DESC"
 	}
 	if q.Limit > 0 {
 		query += " LIMIT ? OFFSET ?"
@@ -80,7 +109,7 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 	var posts []Post
 	for rows.Next() {
 		var p Post
-		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole); err != nil {
+		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole, &p.Pinned, &p.Locked, &p.ThumbPath, &p.HasPoll); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)

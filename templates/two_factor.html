@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="{{lang}}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>{{t "Two-factor authentication · Forum"}}</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
+<body class="page-settings">{{template "site-header" .}}
+<main><section class="profile-settings settings-page two-factor-page"><p class="eyebrow">{{t "SETTINGS · SECURITY"}}</p>
+{{if .RecoveryCodes}}<h1>{{if .JustEnabled}}{{t "Two-factor is on"}}{{else}}{{t "New recovery codes"}}{{end}}</h1>
+<p>{{t "Keep these codes somewhere safe, away from your phone — a password manager or a printout. Each one signs you in once if you lose your authenticator."}} <strong>{{t "They are shown only now."}}</strong></p>
+<ol class="recovery-codes">{{range .RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ol>
+<p class="recovery-actions"><button type="button" class="button quiet small" data-copy-text="{{range .RecoveryCodes}}{{.}}
+{{end}}"><span class="icon icon-copy" aria-hidden="true"></span>{{t "Copy all"}}</button> <a class="button primary small" href="/settings#two-factor">{{t "I saved them"}}</a></p>
+{{else}}<h1>{{t "Set up two-factor"}}</h1>
+{{if .Error}}<p class="form-error" role="alert">{{t .Error}}</p>{{end}}
+<ol class="setup-steps">
+<li><strong>{{t "Scan this code"}}</strong> {{t "with your authenticator app (Google Authenticator, Aegis, 1Password, Microsoft Authenticator…)."}}<div class="qr-box">{{.QR}}</div>
+<details class="manual-key"><summary>{{t "Can't scan? Enter the key by hand"}}</summary><p class="secret-key"><code>{{.Secret}}</code></p><p class="field-hint">{{t "Account:"}} {{.AccountName}} {{t "· type: time-based · 6 digits. On a phone you can also"}} <a href="{{.URI}}">{{t "open the link in your app"}}</a>.</p></details></li>
+<li><strong>{{t "Enter the 6-digit code"}}</strong> {{t "the app shows now."}}<form method="post" action="/account/2fa" class="code-form"><input type="hidden" name="action" value="enable"><label for="enable-code" class="visually-hidden">{{t "Code"}}</label><input id="enable-code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" maxlength="7" placeholder="123 456" required autofocus><button type="submit" class="primary">{{t "Turn on"}}</button></form></li>
+</ol>
+<p class="muted"><a href="/settings">{{t "Cancel"}}</a> {{t "— nothing changes until you enter a code."}}</p>{{end}}
+</section></main>{{template "site-footer" .}}</body></html>

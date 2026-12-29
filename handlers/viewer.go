@@ -84,7 +84,8 @@ func refuseBanned(w http.ResponseWriter, v viewer) bool {
 	if !v.IsBanned() {
 		return false
 	}
-	ErrorHandler(w, "Your account is suspended until "+formatUTC(v.BannedUntil)+". You can read the forum but not post, comment or react.", http.StatusForbidden)
+	lang := langOf(w)
+	ErrorHandler(w, translate(lang, "Your account is suspended until %s. You can read the forum but not post, comment or react.", formatUTCIn(lang, v.BannedUntil)), http.StatusForbidden)
 	return true
 }
 

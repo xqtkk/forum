@@ -1,28 +1,28 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>User Activity</title>
-<link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+    <title>{{t "User Activity"}}</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-activity-page">
 {{template "site-header" .}}
 
 <main>
-    <h1 class="page-title">User Activity</h1>
+    <h1 class="page-title">{{t "User Activity"}}</h1>
     <section class="activity-container">
         {{range .Activities}}
         <div class="activity-item">
-            <div class="activity-type">{{.Type}}</div>
+            <div class="activity-type">{{t .Type}}</div>
             <div class="timestamp">{{when .CreatedAt}}</div>
             {{if .CommentContent}}
-            <p class="comment-content">Comment: {{.CommentContent}}</p>
+            <p class="comment-content">{{t "Comment:"}} {{.CommentContent}}</p>
             {{end}}
             {{if .PostID}}
-            <a href="/post?id={{.PostID}}" class="post-link">View Post</a>
+            <a href="/post?id={{.PostID}}" class="post-link">{{t "View Post"}}</a>
             {{end}}
         </div>
-        {{else}}<p class="no-posts">Your posts, comments, and reactions will appear here.</p>{{end}}
+        {{else}}<p class="no-posts">{{t "Your posts, comments, and reactions will appear here."}}</p>{{end}}
     </section>
 </main>
 {{template "site-footer" .}}</body>

@@ -76,7 +76,12 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 		data["UserId"] = UserID
 		data["Category"] = categories
 		data["Check"] = ""
+		if post.Images, err = database.PostImages(db, postID); err != nil {
+			ErrorHandler(w, "Unable to read images", http.StatusInternalServerError)
+			return
+		}
 		data["Post"] = post
+		data["MaxImages"] = maxPostImages
 		renderPage(w, "edit_post.html", data)
 		return
 	}
@@ -121,28 +126,61 @@ func EditPostHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
-		savePath, err := savePostImage(r)
+		existing, err := database.PostImages(db, postID)
+		if err != nil {
+			ErrorHandler(w, "Unable to read images", http.StatusInternalServerError)
+			return
+		}
+		var removeIDs []int
+		keep := len(existing)
+		for _, value := range r.Form["remove_image"] {
+			id, convErr := strconv.Atoi(value)
+			if convErr != nil {
+				continue
+			}
+			for _, img := range existing {
+				if img.ID == id {
+					removeIDs = append(removeIDs, id)
+					keep--
+				}
+			}
+		}
+		added, err := savePostImages(r, maxPostImages-keep)
 		if err != nil {
 			ErrorHandler(w, err.Error(), 422)
 			return
 		}
-		if savePath == "" {
-			if err = db.QueryRow("SELECT COALESCE(image_path,'') FROM posts WHERE id=?", postID).Scan(&savePath); err != nil {
-				ErrorHandler(w, "Unable to read image", 500)
-				return
-			}
-		}
-
-		// Вставляем пост в базу данных
-		createdAt := time.Now().UTC().Format("2006-01-02 15:04:05")
-		err = database.EditPost(db, title, content, categoryIDs, createdAt, postID, savePath)
-		if err != nil {
-			ErrorHandler(w, "Error saving post to database", http.StatusInternalServerError)
+		var savePath string
+		if err = db.QueryRow("SELECT COALESCE(image_path,'') FROM posts WHERE id=?", postID).Scan(&savePath); err != nil {
+			removeImages(added)
+			ErrorHandler(w, "Unable to read image", 500)
 			return
 		}
 
-		// Перенаправляем на главную страницу или список постов
-		http.Redirect(w, r, "/", http.StatusFound)
+		// Keep the previous version when the text changes.
+		var oldTitle, oldContent string
+		if err = db.QueryRow("SELECT title,content FROM posts WHERE id=?", postID).Scan(&oldTitle, &oldContent); err == nil && (oldTitle != title || oldContent != content) {
+			if err = database.SaveRevision(db, postID); err != nil {
+				ErrorHandler(w, "Unable to keep the previous version", http.StatusInternalServerError)
+				return
+			}
+		}
+		createdAt := time.Now().UTC().Format("2006-01-02 15:04:05")
+		err = database.EditPost(db, title, content, categoryIDs, createdAt, postID, savePath)
+		if err != nil {
+			removeImages(added)
+			ErrorHandler(w, "Error saving post to database", http.StatusInternalServerError)
+			return
+		}
+		removed, err := database.UpdatePostImages(db, postID, removeIDs, added)
+		if err != nil {
+			removeImages(added)
+			ErrorHandler(w, "Unable to save the images", http.StatusInternalServerError)
+			return
+		}
+		removeImages(removed)
+
+		http.Redirect(w, r, "/post?id="+strconv.Itoa(postID), http.StatusFound)
 		return
 	}
 	w.Header().Set("Allow", "GET, POST")

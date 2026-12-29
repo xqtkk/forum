@@ -1,4 +1,13 @@
+{
+	servers {
+		# Proxies allowed to tell Caddy the visitor's address. Behind
+		# Cloudflare, set CADDY_TRUSTED_PROXIES to its ranges (see
+		# DEPLOY_ORACLE_RU.md); otherwise only private networks count.
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:private_ranges}
+	}
+}
+
 {$FORUM_DOMAIN} {
-    encode zstd gzip
-    reverse_proxy forum:4000
+	encode zstd gzip
+	reverse_proxy forum:4000
 }

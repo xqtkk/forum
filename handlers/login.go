@@ -75,9 +75,5 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Database error", 500)
 		return
 	}
-	if err = startSession(w, r, user.ID); err != nil {
-		ErrorHandler(w, "Unable to create session", 500)
-		return
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	beginSignIn(w, r, db, user.ID)
 }

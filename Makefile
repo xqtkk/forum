@@ -31,6 +31,7 @@ clean: down
 	-docker image prune -f
 	-docker volume rm forum-data forum-uploads
 
-## test: run the Go tests
+## test: run the Go tests (with full-text search, and once without it)
 test:
-	go test ./...
+	CGO_ENABLED=1 go test -tags sqlite_fts5 ./...
+	CGO_ENABLED=1 go test ./database/

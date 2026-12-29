@@ -24,11 +24,15 @@ jobs:
             echo "These files need gofmt:"; echo "$unformatted"; exit 1
           fi
       - name: Vet
-        run: go vet ./...
+        run: go vet -tags sqlite_fts5 ./...
         env:
           CGO_ENABLED: "1"
       - name: Test
-        run: go test -count=1 ./...
+        run: go test -count=1 -tags sqlite_fts5 ./...
+        env:
+          CGO_ENABLED: "1"
+      - name: Test without full-text search (LIKE fallback)
+        run: go test -count=1 ./database/ ./handlers/
         env:
           CGO_ENABLED: "1"
 

@@ -218,7 +218,7 @@ func TestExplicitOAuthLinkAndReplayProtection(t *testing.T) {
 	r.AddCookie(w.Result().Cookies()[0])
 	response := httptest.NewRecorder()
 	GoogleCallback(response, r)
-	if response.Code != 303 || response.Header().Get("Location") != "/profile?notice=linked" {
+	if response.Code != 303 || response.Header().Get("Location") != "/settings?notice=linked" {
 		t.Fatalf("link callback %d %s", response.Code, response.Body.String())
 	}
 	db, _ := database.OpenDB()

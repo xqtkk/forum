@@ -14,7 +14,7 @@ const statsDays = 14
 // barChart draws one series of daily counts as an SVG bar chart: one hue,
 // thin bars with rounded tops on a recessive baseline, a tooltip per bar
 // and labels on the first, middle and last day.
-func barChart(title string, days []database.DayCount) template.HTML {
+func barChart(lang, title string, days []database.DayCount) template.HTML {
 	const width, height, top, bottom, left = 360.0, 160.0, 14.0, 24.0, 26.0
 	max := 0
 	for _, d := range days {
@@ -33,7 +33,7 @@ func barChart(title string, days []database.DayCount) template.HTML {
 		barW = 28
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="bar-chart" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s, last %d days, peak %d">`, width, height, template.HTMLEscapeString(title), len(days), max)
+	fmt.Fprintf(&b, `<svg class="bar-chart" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s">`, width, height, template.HTMLEscapeString(translate(lang, "%s, last %d days, peak %d", translate(lang, title), len(days), max)))
 	// Recessive grid: the baseline and the top of the scale only.
 	fmt.Fprintf(&b, `<line class="chart-grid" x1="%.0f" x2="%.0f" y1="%.1f" y2="%.1f"/>`, left, width, top, top)
 	fmt.Fprintf(&b, `<text class="chart-axis" x="%.0f" y="%.1f" text-anchor="end">%d</text>`, left-6, top+4, scaleMax)
@@ -44,6 +44,9 @@ func barChart(title string, days []database.DayCount) template.HTML {
 		h := float64(d.Count) / float64(scaleMax) * plotH
 		day, _ := time.Parse("2006-01-02", d.Day)
 		label := day.Format("2 Jan")
+		if lang == langRU {
+			label = fmt.Sprintf("%d %s", day.Day(), ruMonthsShort[day.Month()-1])
+		}
 		fmt.Fprintf(&b, `<g class="chart-mark"><title>%s: %d</title><rect class="chart-hit" x="%.1f" y="%.1f" width="%.1f" height="%.1f"/>`, label, d.Count, left+float64(i)*slot, top, slot, plotH)
 		if d.Count > 0 {
 			r := 4.0
@@ -98,7 +101,7 @@ func StatsHandler(w http.ResponseWriter, r *http.Request) {
 		for _, d := range days {
 			sum += d.Count
 		}
-		series = append(series, statsSeries{Title: s.title, Total: sum, Chart: barChart(s.title, days), Days: days})
+		series = append(series, statsSeries{Title: s.title, Total: sum, Chart: barChart(langOf(w), s.title, days), Days: days})
 	}
 	data, err := pageData(h.DB, v)
 	if err != nil {

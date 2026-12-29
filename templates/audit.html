@@ -1,11 +1,11 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moderation log · Forum</title><link rel="stylesheet" href="/static/app.css?v=9"><script src="/static/theme.js?v=9"></script><script src="/static/app.js?v=9" defer></script></head>
+<!doctype html><html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{t "Moderation log · Forum"}}</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-audit">{{template "site-header" .}}
 <main><section class="content">
-<div class="page-heading"><div><h1>Moderation log</h1><p class="muted">Every action moderators and the administrator take on other people’s posts, comments and accounts.</p></div>
-<form method="get" action="/audit" class="audit-filter"><label for="audit-action" class="visually-hidden">Show</label><select id="audit-action" name="action" data-autosubmit><option value="">All actions</option>{{range .Actions}}<option value="{{.Action}}" {{if eq $.Filter .Action}}selected{{end}}>{{.Label}}</option>{{end}}</select><noscript><button type="submit" class="small">Show</button></noscript></form></div>
-{{if .Entries}}<table class="audit-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr></thead><tbody>
-{{range .Entries}}<tr><td>{{when .CreatedAt}}</td><td>{{if .ActorID}}<a href="/profile?id={{.ActorID}}">{{.ActorName}}</a>{{else}}{{if .ActorName}}{{.ActorName}}{{else}}deleted user{{end}}{{end}}</td><td><span class="audit-action audit-{{.Action}}">{{auditLabel .Action}}</span></td>
+<div class="page-heading"><div><h1>{{t "Moderation log"}}</h1><p class="muted">{{t "Every action moderators and the administrator take on other people’s posts, comments and accounts."}}</p></div>
+<form method="get" action="/audit" class="audit-filter"><label for="audit-action" class="visually-hidden">{{t "Show"}}</label><select id="audit-action" name="action" data-autosubmit><option value="">{{t "All actions"}}</option>{{range .Actions}}<option value="{{.Action}}" {{if eq $.Filter .Action}}selected{{end}}>{{t .Label}}</option>{{end}}</select><noscript><button type="submit" class="small">{{t "Show"}}</button></noscript></form></div>
+{{if .Entries}}<table class="audit-table"><thead><tr><th>{{t "When"}}</th><th>{{t "Who"}}</th><th>{{t "Action"}}</th><th>{{t "Details"}}</th></tr></thead><tbody>
+{{range .Entries}}<tr><td>{{when .CreatedAt}}</td><td>{{if .ActorID}}<a href="/profile?id={{.ActorID}}">{{.ActorName}}</a>{{else}}{{if .ActorName}}{{.ActorName}}{{else}}{{t "deleted user"}}{{end}}{{end}}</td><td><span class="audit-action audit-{{.Action}}">{{t (auditLabel .Action)}}</span></td>
 <td>{{if and (eq .TargetType "post") .TargetID}}<a href="/post?id={{.TargetID}}">{{.Detail}}</a>{{else if and (eq .TargetType "user") .TargetID}}<a href="/profile?id={{.TargetID}}">{{.Detail}}</a>{{else}}{{.Detail}}{{end}}</td></tr>{{end}}
-</tbody></table>{{else}}<p class="no-posts">Nothing here yet.</p>{{end}}
+</tbody></table>{{else}}<p class="no-posts">{{t "Nothing here yet."}}</p>{{end}}
 {{template "pagination" .}}
 </section></main>{{template "site-footer" .}}</body></html>

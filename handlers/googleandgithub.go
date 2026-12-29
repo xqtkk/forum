@@ -283,7 +283,7 @@ func finishOAuth(w http.ResponseWriter, r *http.Request, provider string) {
 			renderAuth(w, "login.html", 409, authForm{Check: "This provider identity is already connected to another account, or could not be linked."})
 			return
 		}
-		http.Redirect(w, r, "/profile?notice=linked", 303)
+		http.Redirect(w, r, "/settings?notice=linked", 303)
 		return
 	}
 	userID, err := resolveIdentityRequest(r, identity)
@@ -297,11 +297,7 @@ func finishOAuth(w http.ResponseWriter, r *http.Request, provider string) {
 		renderAuth(w, "login.html", status, authForm{Check: message})
 		return
 	}
-	if err = startSession(w, r, userID); err != nil {
-		ErrorHandler(w, "Unable to create session", 500)
-		return
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	beginSignIn(w, r, db, userID)
 }
 
 type providerIdentity struct{ Provider, Subject, Email, Name string }
