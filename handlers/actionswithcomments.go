@@ -22,9 +22,18 @@ func handleCommentActions(w http.ResponseWriter, r *http.Request, db *sql.DB, co
 			return err
 		}
 	case "delete":
+		var author, postID int
+		var content string
+		_ = db.QueryRow("SELECT user_id,post_id,content FROM comments WHERE id=?", commentID).Scan(&author, &postID, &content)
 		if err := database.DeleteComment(db, commentID); err != nil {
 			ErrorHandler(w, "Error deleting comment", http.StatusInternalServerError)
 			return err
+		}
+		if author != userID {
+			if runes := []rune(content); len(runes) > 80 {
+				content = string(runes[:80]) + "…"
+			}
+			database.Audit(db, userID, database.AuditCommentDeleted, "post", postID, database.Username(db, author)+": "+content)
 		}
 	case "update":
 		newContent := r.FormValue("content")

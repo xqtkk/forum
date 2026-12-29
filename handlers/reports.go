@@ -46,6 +46,7 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Report not found", http.StatusNotFound)
 			return
 		}
+		title := database.PostTitle(db, postID)
 		switch action {
 		case "dismiss", "ignore":
 			// The post stays; the reporting moderators are told.
@@ -53,12 +54,14 @@ func ReportsHandler(w http.ResponseWriter, r *http.Request) {
 				ErrorHandler(w, "Error updating report status", http.StatusInternalServerError)
 				return
 			}
+			database.Audit(db, v.ID, database.AuditReportResolved, "post", postID, "Kept: "+title)
 		case "delete":
 			// Deleting the post resolves the reports and notifies the moderators.
 			if err := database.DeletePost(db, postID); err != nil {
 				ErrorHandler(w, "Error deleting post", http.StatusInternalServerError)
 				return
 			}
+			database.Audit(db, v.ID, database.AuditPostDeleted, "post", postID, "After report: "+title)
 		default:
 			ErrorHandler(w, "Invalid action", http.StatusBadRequest)
 			return
