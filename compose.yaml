@@ -27,6 +27,8 @@ services:
       BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
       BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
       BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-forum/}
+      # Address for vulnerability reports in /.well-known/security.txt.
+      SECURITY_CONTACT: ${SECURITY_CONTACT:-}
     volumes:
       - forum-data:/data
       - forum-uploads:/app/uploads
