@@ -6,6 +6,10 @@
 *.pem
 *.key
 .local
+docker.ps1
+dev-forum.*
+run-forum.bat
+forum-sync*.tar
 .idea
 .git
 .env

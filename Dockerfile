@@ -13,8 +13,12 @@ WORKDIR /app
 COPY --from=build /forum /app/forum
 COPY --from=build /forum-manage /app/forum-manage
 COPY static /app/static
+VOLUME ["/data", "/app/uploads"]
 RUN mkdir -p /data /app/uploads /app/.local && chown -R forum:forum /data /app/uploads /app/.local
 USER forum
-ENV FORUM_ADDR=0.0.0.0:4000 FORUM_DB_PATH=/data/forum.db FORUM_BACKUP_DIR=/data/backups
+# HTTPS with a self-signed certificate on https://localhost:4000 by default.
+# For a public server set TLS_CERT_FILE/TLS_KEY_FILE (or use compose.yaml).
+ENV FORUM_ADDR=0.0.0.0:4000 FORUM_DB_PATH=/data/forum.db FORUM_BACKUP_DIR=/data/backups \
+    FORUM_SELF_SIGNED=1 PUBLIC_BASE_URL=https://localhost:4000
 EXPOSE 4000
 CMD ["/app/forum"]
