@@ -825,4 +825,5 @@ var ruText = map[string]string{
 	"Download everything the forum keeps about you — profile, posts, comments, messages, reactions and follows — as one JSON file.": "Скачайте всё, что форум хранит о вас — профиль, посты, комментарии, сообщения, реакции и подписки, — одним JSON-файлом.",
 	"Download my data":             "Скачать мои данные",
 	"Unable to prepare the export": "Не удалось подготовить выгрузку",
+	"Search results":               "Поиск",
 }
