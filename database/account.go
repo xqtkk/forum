@@ -49,6 +49,12 @@ func DeleteAccount(db *sql.DB, userID int) error {
 		"DELETE FROM recovery_codes WHERE user_id=?",
 		"DELETE FROM login_challenges WHERE user_id=?",
 		"DELETE FROM poll_votes WHERE user_id=?",
+		"DELETE FROM user_blocks WHERE blocker_id=? OR blocked_id=?1",
+		"DELETE FROM post_visits WHERE user_id=?",
+		"DELETE FROM notification_mutes WHERE user_id=?",
+		"UPDATE users SET digest_weekly=0, digest_sent_at=NULL, last_feed_visit=NULL, lang='' WHERE id=?",
+		// Their scheduled posts never go out.
+		"DELETE FROM posts WHERE author_id=? AND status='scheduled'",
 		"UPDATE users SET totp_secret='', totp_enabled=0, totp_last_step=0 WHERE id=?",
 	} {
 		if _, err = tx.Exec(q, userID); err != nil {

@@ -114,6 +114,13 @@ func LangHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: langCookie, Value: lang, Path: "/", MaxAge: 365 * 24 * 3600, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode})
+	// Remember the choice for emails, too.
+	if v := currentViewer(r); v.LoggedIn {
+		if db, release, err := requestDB(r); err == nil {
+			_, _ = db.Exec("UPDATE users SET lang=? WHERE id=?", lang, v.ID)
+			release()
+		}
+	}
 	next := r.URL.Query().Get("next")
 	if next == "" {
 		// Back to the page the switch was pressed on, if it is ours.

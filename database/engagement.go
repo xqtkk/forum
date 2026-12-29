@@ -158,3 +158,57 @@ func Trending(db *sql.DB, viewerID, limit int) ([]TrendingPost, error) {
 	}
 	return list, rows.Err()
 }
+
+// SchedulePost makes a just-created post wait until publishAt (UTC). Its
+// date becomes the publishing time, so it appears at the top when it goes out.
+func SchedulePost(db *sql.DB, postID int, publishAt time.Time) error {
+	at := publishAt.UTC().Format(sqlTime)
+	_, err := db.Exec("UPDATE posts SET status='scheduled', publish_at=?, created_at=? WHERE id=?", at, at, postID)
+	return err
+}
+
+// PublishDue publishes scheduled posts whose time has come, tells the people
+// mentioned in them and the followers, and returns how many went out.
+func PublishDue(db *sql.DB, now time.Time) (int, error) {
+	rows, err := db.Query("SELECT id FROM posts WHERE status='scheduled' AND publish_at<=?", now.UTC().Format(sqlTime))
+	if err != nil {
+		return 0, err
+	}
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	published := 0
+	for _, id := range ids {
+		tx, err := db.Begin()
+		if err != nil {
+			return published, err
+		}
+		var author int
+		var content string
+		if err = tx.QueryRow("SELECT author_id,content FROM posts WHERE id=? AND status='scheduled'", id).Scan(&author, &content); err != nil {
+			tx.Rollback()
+			continue
+		}
+		if _, err = tx.Exec("UPDATE posts SET status='published', publish_at=NULL WHERE id=?", id); err == nil {
+			if err = notifyPostMentions(tx, content, id, author, nil); err == nil {
+				err = NotifyNewPost(tx, id)
+			}
+		}
+		if err != nil {
+			tx.Rollback()
+			return published, err
+		}
+		if err = tx.Commit(); err != nil {
+			return published, err
+		}
+		published++
+	}
+	return published, nil
+}

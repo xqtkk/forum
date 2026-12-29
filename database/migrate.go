@@ -390,6 +390,8 @@ func migrate(db *sql.DB) error {
 			// Weekly email digest.
 			"ALTER TABLE users ADD COLUMN digest_weekly INTEGER NOT NULL DEFAULT 0",
 			"ALTER TABLE users ADD COLUMN digest_sent_at TEXT",
+			// Interface language, for emails sent while the member is away.
+			"ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''",
 			// Posts that publish themselves later.
 			"ALTER TABLE posts ADD COLUMN publish_at TEXT",
 		} {

@@ -13,7 +13,7 @@
         {{range .Posts}}
         <a href="/post?id={{.ID}}" class="post-link">
             <article class="post">
-                <h2 class="post-title">{{.Title}}{{if .Pending}} <span class="status-badge">{{t "awaiting approval"}}</span>{{end}}</h2>
+                <h2 class="post-title">{{.Title}}{{if .Scheduled}} <span class="status-badge">{{t "scheduled"}}</span>{{else if .Pending}} <span class="status-badge">{{t "awaiting approval"}}</span>{{end}}</h2>
                 <p class="post-content">{{plain .Content}}</p>
                 <p class="post-meta">{{if .Author}}{{t "by"}} {{.Author}} · {{end}}{{when .CreatedAt}}{{if .Category}} · <span class="category-tag">{{.Category}}</span>{{end}}</p>
             </article>

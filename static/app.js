@@ -270,3 +270,8 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')document.que
   finally{button.disabled=false;area.focus();}
  });
 })();
+
+// "Publish later": the server needs the author's offset from UTC, and an
+// exact time like the scheduled date is shown in the reader's own zone.
+document.querySelectorAll('[data-tz-offset]').forEach(field=>{field.value=String(new Date().getTimezoneOffset());});
+document.querySelectorAll('time.local-time[datetime]').forEach(t=>{const d=new Date(t.getAttribute('datetime').replace(' ','T')+'Z');if(!isNaN(d))t.textContent=new Intl.DateTimeFormat(document.documentElement.lang||undefined,{dateStyle:'long',timeStyle:'short'}).format(d);});

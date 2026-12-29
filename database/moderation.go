@@ -8,6 +8,7 @@ import (
 // Post statuses.
 const (
 	StatusPublished = "published"
+	StatusScheduled = "scheduled" // publishes itself at publish_at
 	StatusPending   = "pending"
 )
 

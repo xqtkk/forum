@@ -102,7 +102,7 @@ func newMux() *http.ServeMux {
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
 		"/settings": handlers.SettingsHandler, "/follow": handlers.FollowHandler, "/post-history": handlers.PostHistoryHandler, "/account/password": handlers.ChangePasswordHandler, "/account/change-email": handlers.ChangeEmailHandler, "/confirm-email": handlers.ConfirmEmailHandler, "/account/delete": handlers.DeleteAccountHandler,
 		"/audit": handlers.AuditHandler, "/stats": handlers.StatsHandler, "/preview": handlers.PreviewHandler, "/notifications/stream": handlers.NotificationStreamHandler,
-		"/messages": handlers.MessagesHandler, "/lang": handlers.LangHandler, "/block": handlers.BlockHandler, "/search": handlers.SearchHandler, "/account/notifications": handlers.NotificationSettingsHandler, "/banned-words": handlers.BannedWordsHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
+		"/messages": handlers.MessagesHandler, "/lang": handlers.LangHandler, "/block": handlers.BlockHandler, "/search": handlers.SearchHandler, "/account/notifications": handlers.NotificationSettingsHandler, "/account/export": handlers.ExportHandler, "/banned-words": handlers.BannedWordsHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
 	}
 	if handlers.DevMode() {
 		handlers.DevRoutes(mux)
@@ -141,6 +141,7 @@ func run(ctx context.Context) error {
 	if err = serverconfig.DailyBackup(db); err != nil {
 		return err
 	}
+	go handlers.RunBackground(ctx, db)
 	go func() {
 		if err := serverconfig.OffsiteBackup(ctx); err != nil {
 			log.Printf("off-site backup failed, retrying in an hour: %v", err)

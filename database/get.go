@@ -96,7 +96,12 @@ type PostImage struct {
 const ReputationSQL = `(COALESCE((SELECT SUM(liked-disliked) FROM posts WHERE author_id=u.id AND status='published'),0)+COALESCE((SELECT SUM(liked-disliked) FROM comments WHERE user_id=u.id),0))`
 
 // Pending reports whether the post still waits for a moderator.
-func (p Post) Pending() bool { return p.Status == StatusPending }
+// Pending covers every post that is not public yet: waiting for a
+// moderator or for its publishing time.
+func (p Post) Pending() bool { return p.Status == StatusPending || p.Status == StatusScheduled }
+
+// Scheduled reports a post that publishes itself later.
+func (p Post) Scheduled() bool { return p.Status == StatusScheduled }
 
 func (p Post) HasCategory(id int) bool {
 	for _, categoryID := range p.CategoryIDs {

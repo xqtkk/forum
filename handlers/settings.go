@@ -304,6 +304,9 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 		groups = append(groups, map[string]interface{}{"Key": g.Key, "Label": g.Label, "On": !muted[g.Key]})
 	}
 	data["NotificationGroups"] = groups
+	var digest bool
+	_ = db.QueryRow("SELECT digest_weekly FROM users WHERE id=?", v.ID).Scan(&digest)
+	data["DigestWeekly"], data["MailConfigured"] = digest, mailConfigured()
 	if data["Blocked"], err = database.BlockedMembers(db, v.ID); err != nil {
 		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
 		return
@@ -327,6 +330,11 @@ func NotificationSettingsHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := database.SetMutedGroups(h.DB, v.ID, off); err != nil {
+		ErrorHandler(w, "Unable to save settings", http.StatusInternalServerError)
+		return
+	}
+	digest := r.FormValue("digest_weekly") == "on"
+	if _, err := h.Exec("UPDATE users SET digest_weekly=?, lang=? WHERE id=?", digest, langOf(w), v.ID); err != nil {
 		ErrorHandler(w, "Unable to save settings", http.StatusInternalServerError)
 		return
 	}
