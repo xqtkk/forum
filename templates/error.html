@@ -1,21 +1,21 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Error - {{.Message}}</title>
+    <title>{{t "Error -"}} {{.Message}}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-error">
     {{template "auth-header" .}}
     <main>
         <div class="error-container">
             <h1 class="error-title">{{.Code}}</h1>
-            {{if eq .Code 404}}<p class="error-lead">This page is not here.</p>{{end}}
+            {{if eq .Code 404}}<p class="error-lead">{{t "This page is not here."}}</p>{{end}}
             <p class="error-message">{{.Message}}</p>
-            {{if eq .Code 404}}<p class="muted">It may have been deleted, or the link is mistyped. Try searching the discussions.</p>
-            <form class="feed-search error-search" action="/" method="get" role="search"><span class="icon icon-search" aria-hidden="true"></span><label for="error-q" class="visually-hidden">Search discussions</label><input id="error-q" name="q" maxlength="100" placeholder="Search discussions…"><button type="submit" class="small">Search</button></form>{{end}}
+            {{if eq .Code 404}}<p class="muted">{{t "It may have been deleted, or the link is mistyped. Try searching the discussions."}}</p>
+            <form class="feed-search error-search" action="/" method="get" role="search"><span class="icon icon-search" aria-hidden="true"></span><label for="error-q" class="visually-hidden">{{t "Search discussions"}}</label><input id="error-q" name="q" maxlength="100" placeholder="{{t "Search discussions…"}}"><button type="submit" class="small">{{t "Search"}}</button></form>{{end}}
             <div class="error-actions">
-                <a href="/" class="error-button">Return to Home</a>{{if eq .Code 404}}<a href="/" class="error-button quiet-link" data-history-back>Go back</a>{{end}}
+                <a href="/" class="error-button">{{t "Return to Home"}}</a>{{if eq .Code 404}}<a href="/" class="error-button quiet-link" data-history-back>{{t "Go back"}}</a>{{end}}
             </div>
         </div>
     </main>

@@ -1,10 +1,13 @@
+// The interface language comes from <html lang>; tr picks the text.
+const RU=document.documentElement.lang==='ru';
+const tr=(en,ru)=>RU?ru:en;
 document.querySelectorAll('[data-password-toggle]').forEach(button => {
  button.addEventListener('click', () => {
   const input = document.getElementById(button.dataset.passwordToggle);
   const show = input.type === 'password';
   input.type = show ? 'text' : 'password';
-  button.textContent = show ? 'Hide' : 'Show';
-  button.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  button.textContent = show ? tr('Hide','Скрыть') : tr('Show','Показать');
+  button.setAttribute('aria-label', show ? tr('Hide password','Скрыть пароль') : tr('Show password','Показать пароль'));
   button.setAttribute('aria-pressed', String(show));
  });
 });
@@ -17,8 +20,8 @@ const notificationBadge=document.querySelector('[data-notification-count]');
 if(notificationBadge){
  const notificationLink=document.querySelector('[data-notification-link]');
  const messageLink=document.querySelector('[data-message-link]');
- const showMessages=count=>{document.querySelectorAll('[data-message-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(messageLink){messageLink.classList.toggle('has-unread',count>0);messageLink.setAttribute('aria-label',count?`Messages, ${count} unread`:'Messages');messageLink.title=count?`${count} unread messages`:'Messages';}};
- const show=count=>{document.querySelectorAll('[data-notification-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?`Notifications, ${count} unread`:'Notifications');notificationLink.title=count?`${count} unread`:'Notifications';}};
+ const showMessages=count=>{document.querySelectorAll('[data-message-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(messageLink){messageLink.classList.toggle('has-unread',count>0);messageLink.setAttribute('aria-label',count?tr(`Messages, ${count} unread`,`Сообщения, непрочитанных: ${count}`):tr('Messages','Сообщения'));messageLink.title=count?tr(`${count} unread messages`,`Непрочитанных сообщений: ${count}`):tr('Messages','Сообщения');}};
+ const show=count=>{document.querySelectorAll('[data-notification-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?tr(`Notifications, ${count} unread`,`Уведомления, непрочитанных: ${count}`):tr('Notifications','Уведомления'));notificationLink.title=count?tr(`${count} unread`,`Непрочитанных: ${count}`):tr('Notifications','Уведомления');}};
  const refreshNotifications=async()=>{
   if(document.hidden)return;
   try{const response=await fetch('/notifications/count',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)return;const data=await response.json();show(Number(data.count)||0);showMessages(Number(data.messages)||0);}catch{}
@@ -39,7 +42,7 @@ if(notificationBadge){
 }
 document.querySelectorAll('form').forEach(form => {
  if (new URL(form.action).searchParams.get('action') === 'delete') {
-  if (!form.dataset.confirm) form.dataset.confirm = 'Delete this item? This cannot be undone.';
+  if (!form.dataset.confirm) form.dataset.confirm = tr('Delete this item? This cannot be undone.','Удалить? Это нельзя отменить.');
  }
 });
 
@@ -60,16 +63,16 @@ document.querySelectorAll('[data-reactions] form').forEach(form => {
   status.textContent='';
   try {
    const response = await fetch(form.action,{method:'POST',body:new URLSearchParams(new FormData(form)),headers:{Accept:'application/json'},credentials:'same-origin'});
-   if (!response.ok) throw new Error(response.status===429?'Please wait before reacting again.':response.status===401?'Your session expired. Sign in again to react.':'Unable to save reaction. Please retry.');
+   if (!response.ok) throw new Error(response.status===429?tr('Please wait before reacting again.','Подождите немного перед следующей реакцией.'):response.status===401?tr('Your session expired. Sign in again to react.','Сессия истекла. Войдите снова.'):tr('Unable to save reaction. Please retry.','Не удалось сохранить реакцию. Попробуйте ещё раз.'));
    const state = await response.json();
-   buttons.forEach(button=>{const kind=new URL(button.form.action).searchParams.get('action');const count=kind==='like'?state.likes:state.dislikes;const slot=button.querySelector('[data-reaction-count]');if(slot){slot.textContent=count;}else{button.textContent=(kind==='like'?'Like (':'Dislike (')+count+')';}button.setAttribute('aria-pressed',String(state.reaction===kind));});
+   buttons.forEach(button=>{const kind=new URL(button.form.action).searchParams.get('action');const count=kind==='like'?state.likes:state.dislikes;const slot=button.querySelector('[data-reaction-count]');if(slot){slot.textContent=count;}else{button.textContent=(kind==='like'?tr('Like (','Нравится ('):tr('Dislike (','Не нравится ('))+count+')';}button.setAttribute('aria-pressed',String(state.reaction===kind));});
   } catch(error) {status.textContent=error.message;}
   finally {delete group.dataset.pending;buttons.forEach(button=>button.disabled=false);}
  });
 });
 const confirmation = document.createElement('dialog');
 confirmation.className='confirmation-dialog';confirmation.setAttribute('aria-labelledby','confirmation-title');
-confirmation.innerHTML='<h2 id="confirmation-title">Confirm action</h2><p data-confirmation-message></p><div class="editor-actions"><button type="button" data-confirmation-cancel>Cancel</button><button type="button" class="primary" data-confirmation-accept>Confirm</button></div>';
+confirmation.innerHTML=`<h2 id="confirmation-title">${tr('Confirm action','Подтвердите действие')}</h2><p data-confirmation-message></p><div class="editor-actions"><button type="button" data-confirmation-cancel>${tr('Cancel','Отмена')}</button><button type="button" class="primary" data-confirmation-accept>${tr('Confirm','Подтвердить')}</button></div>`;
 document.body.append(confirmation);
 let pendingConfirmation;
 confirmation.querySelector('[data-confirmation-cancel]').addEventListener('click',()=>{pendingConfirmation=null;confirmation.close();});
@@ -88,14 +91,14 @@ document.querySelectorAll('[data-image-input]').forEach(input=>{
   if(objectURL)URL.revokeObjectURL(objectURL);preview.hidden=true;error.textContent='';
   const files=[...input.files];if(!files.length)return;
   const kept=form.querySelectorAll('input[name="remove_image"]').length-form.querySelectorAll('input[name="remove_image"]:checked').length;
-  if(files.length+kept>4){clear();error.textContent=`A post can have at most 4 images${kept?` (it has ${kept} already)`:''}.`;return;}
-  if(files.some(file=>file.size>20*1024*1024||!['image/jpeg','image/png','image/gif'].includes(file.type))){clear();error.textContent='Choose PNG, JPEG, or GIF images of at most 20 MiB each.';return;}
+  if(files.length+kept>4){clear();error.textContent=tr(`A post can have at most 4 images${kept?` (it has ${kept} already)`:''}.`,`В посте может быть не больше 4 изображений${kept?` (уже есть ${kept})`:''}.`);return;}
+  if(files.some(file=>file.size>20*1024*1024||!['image/jpeg','image/png','image/gif'].includes(file.type))){clear();error.textContent=tr('Choose PNG, JPEG, or GIF images of at most 20 MiB each.','Выберите PNG, JPEG или GIF, каждое не больше 20 МБ.');return;}
   const file=files[0];objectURL=URL.createObjectURL(file);image.src=objectURL;
   const total=files.reduce((sum,f)=>sum+f.size,0);
-  name.textContent=files.length===1?file.name+' · '+(file.size/1024).toFixed(0)+' KB':`${files.length} images · ${(total/1024/1024).toFixed(1)} MB (first one shown)`;preview.hidden=false;
+  name.textContent=files.length===1?file.name+' · '+(file.size/1024).toFixed(0)+' KB':tr(`${files.length} images · ${(total/1024/1024).toFixed(1)} MB (first one shown)`,`Изображений: ${files.length} · ${(total/1024/1024).toFixed(1)} МБ (показано первое)`);preview.hidden=false;
  });
  form.querySelector('[data-clear-image]').addEventListener('click',clear);
- image.addEventListener('error',()=>{clear();error.textContent='This file could not be previewed. Choose a valid image.';});
+ image.addEventListener('error',()=>{clear();error.textContent=tr('This file could not be previewed. Choose a valid image.','Этот файл не открывается. Выберите изображение.');});
 });
 // Non-JS-style POST redirects, including updates, restore the reader's position.
 const scrollKey='forum-scroll:'+location.pathname+location.search;
@@ -107,10 +110,10 @@ if(location.pathname==='/profile'){
  document.querySelectorAll('.profile-tabs a').forEach(link=>link.addEventListener('click',()=>{try{sessionStorage.setItem(profileTabScrollKey,String(window.scrollY));}catch{}}));
 }
 document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{if(!event.defaultPrevented&&form.method.toLowerCase()==='post'){try{sessionStorage.setItem(scrollKey,String(window.scrollY));}catch{}}}));
-document.querySelectorAll('[data-avatar-input]').forEach(input=>input.addEventListener('change',()=>{if(input.files&&input.files.length){const f=input.files[0];if(f.size>5*1024*1024){alert('Avatar must be at most 5 MB');input.value='';return;}input.form.submit();}}));
+document.querySelectorAll('[data-avatar-input]').forEach(input=>input.addEventListener('change',()=>{if(input.files&&input.files.length){const f=input.files[0];if(f.size>5*1024*1024){alert(tr('Avatar must be at most 5 MB','Аватар — не больше 5 МБ'));input.value='';return;}input.form.submit();}}));
 document.querySelectorAll('.reply-editor').forEach(d=>d.addEventListener('toggle',()=>{if(d.open){const t=d.querySelector('textarea');t.focus();t.setSelectionRange(t.value.length,t.value.length);}}));
 document.querySelectorAll('[data-theme-toggle]').forEach(button=>{
- const sync=()=>{const dark=document.documentElement.getAttribute('data-theme')==='dark';button.setAttribute('aria-label',dark?'Switch to light theme':'Switch to dark theme');button.title=dark?'Light theme':'Dark theme';button.setAttribute('aria-pressed',String(dark));};
+ const sync=()=>{const dark=document.documentElement.getAttribute('data-theme')==='dark';button.setAttribute('aria-label',dark?tr('Switch to light theme','Светлая тема'):tr('Switch to dark theme','Тёмная тема'));button.title=dark?tr('Light theme','Светлая тема'):tr('Dark theme','Тёмная тема');button.setAttribute('aria-pressed',String(dark));};
  sync();
  button.addEventListener('click',()=>{const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',next);try{localStorage.setItem('forum-theme',next);}catch{}sync();});
 });
@@ -121,7 +124,7 @@ document.querySelectorAll('form').forEach(form=>{
  form.addEventListener('submit',event=>{
   if(chips.querySelector('input:checked'))return;
   event.preventDefault();
-  if(!note){note=document.createElement('p');note.className='field-error';note.setAttribute('role','alert');note.textContent='Choose at least one category.';chips.after(note);}
+  if(!note){note=document.createElement('p');note.className='field-error';note.setAttribute('role','alert');note.textContent=tr('Choose at least one category.','Выберите хотя бы одну категорию.');chips.after(note);}
   chips.querySelector('input')?.focus();
  });
  chips.addEventListener('change',()=>{if(note&&chips.querySelector('input:checked')){note.remove();note=null;}});
@@ -131,13 +134,15 @@ document.querySelectorAll('form').forEach(form=>{
 (function(){
  const times=document.querySelectorAll('time.when[datetime]');
  if(!times.length)return;
- const exact=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
- const day=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short'});
- const full=new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric'});
+ const locale=document.documentElement.lang||undefined;
+ const exact=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'});
+ const day=new Intl.DateTimeFormat(locale,{day:'numeric',month:'long'});
+ const full=new Intl.DateTimeFormat(locale,{day:'numeric',month:'long',year:'numeric'});
+ const rel=new Intl.RelativeTimeFormat(locale,{numeric:'auto'});
  const ago=(date)=>{const s=Math.max(0,(Date.now()-date)/1000);
-  if(s<60)return'just now';const m=Math.floor(s/60);if(m<60)return m===1?'1 minute ago':m+' minutes ago';
-  const h=Math.floor(m/60);if(h<24)return h===1?'1 hour ago':h+' hours ago';if(h<48)return'yesterday';
-  const d=Math.floor(h/24);if(d<30)return d+' days ago';
+  if(s<60)return tr('just now','только что');const m=Math.floor(s/60);if(m<60)return rel.format(-m,'minute');
+  const h=Math.floor(m/60);if(h<24)return rel.format(-h,'hour');if(h<48)return rel.format(-1,'day');
+  const d=Math.floor(h/24);if(d<30)return rel.format(-d,'day');
   return(date.getFullYear()===new Date().getFullYear()?day:full).format(date);};
  const update=()=>times.forEach(t=>{const date=new Date(t.getAttribute('datetime'));if(isNaN(date))return;t.textContent=ago(date);t.title=exact.format(date);});
  update();setInterval(update,60000);
@@ -156,7 +161,7 @@ document.querySelectorAll('[data-draft]').forEach(field=>{
  let hint=null;
  if(saved&&!field.value){
   field.value=saved;
-  if(field.tagName==='TEXTAREA'){hint=document.createElement('p');hint.className='field-hint draft-hint';hint.textContent='Restored your unsent draft.';field.after(hint);}
+  if(field.tagName==='TEXTAREA'){hint=document.createElement('p');hint.className='field-hint draft-hint';hint.textContent=tr('Restored your unsent draft.','Восстановлен неотправленный черновик.');field.after(hint);}
  }
  let timer=0;
  field.addEventListener('input',()=>{window.clearTimeout(timer);timer=window.setTimeout(()=>store.set(key,field.value.trim()?field.value:''),400);});
@@ -168,7 +173,7 @@ document.querySelectorAll('textarea[data-preview]').forEach((field,index)=>{
  const bar=document.createElement('div');bar.className='editor-tabs';bar.setAttribute('role','tablist');
  const pane=document.createElement('div');pane.className='preview-pane';pane.hidden=true;pane.id='preview-'+index;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-live','polite');
  const tab=(label,active)=>{const b=document.createElement('button');b.type='button';b.className='editor-tab';b.textContent=label;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(active));return b;};
- const write=tab('Write',true),preview=tab('Preview',false);
+ const write=tab(tr('Write','Текст'),true),preview=tab(tr('Preview','Предпросмотр'),false);
  preview.setAttribute('aria-controls',pane.id);
  const help=document.createElement('span');help.className='editor-help';help.textContent='**bold** *italic* `code` @name';
  bar.append(write,preview,help);field.before(bar);field.after(pane);
@@ -196,8 +201,8 @@ document.addEventListener('click',async event=>{
   const area=document.createElement('textarea');area.value=url;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();
   try{done=document.execCommand('copy');}catch{}area.remove();
  }
- const original=button.title;button.classList.toggle('copied',done);button.title=done?'Copied':'Press Ctrl+C to copy';
- if(!done)window.prompt('Copy this',url);
+ const original=button.title;button.classList.toggle('copied',done);button.title=done?tr('Copied','Скопировано'):tr('Press Ctrl+C to copy','Нажмите Ctrl+C, чтобы скопировать');
+ if(!done)window.prompt(tr('Copy this','Скопируйте'),url);
  window.setTimeout(()=>{button.classList.remove('copied');button.title=original;},1800);
 });
 // Character counters under fields with a maximum length.
@@ -217,3 +222,6 @@ const thread=document.querySelector('.message-thread');if(thread){const last=thr
 // Installable app: the service worker keeps the design files for offline use.
 if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});}
 document.querySelectorAll('[data-reload]').forEach(link=>link.addEventListener('click',event=>{event.preventDefault();location.reload();}));
+// Header menus close when clicking elsewhere or pressing Escape.
+document.addEventListener('click',event=>{document.querySelectorAll('details.nav-more[open],details.account-menu[open]').forEach(menu=>{if(!menu.contains(event.target))menu.open=false;});});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')document.querySelectorAll('details.nav-more[open],details.account-menu[open]').forEach(menu=>{menu.open=false;});});

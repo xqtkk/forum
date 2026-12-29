@@ -3,19 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Request for promotion to moderator</title> <!-- Подключение стилей -->
+    <title>{{t "Request for promotion to moderator"}}</title> <!-- Подключение стилей -->
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-formoder">
     {{template "site-header" .}}
     <main>
         <section class="registration-form">
-            <h1 class="form-title">Request for promotion to moderator</h1>
+            <h1 class="form-title">{{t "Request for promotion to moderator"}}</h1>
             <form action="/submit-promotion-request" method="POST">
                 <div class="form-group">
-                    <label for="reason">Why do you want to become a moderator?</label>
-                    <textarea id="reason" name="reason" rows="4" placeholder="Describe your reasons" required></textarea>
+                    <label for="reason">{{t "Why do you want to become a moderator?"}}</label>
+                    <textarea id="reason" name="reason" rows="4" placeholder="{{t "Describe your reasons"}}" required></textarea>
                 </div>
-                <button type="submit" class="submit-button">Submit a request</button>
+                <button type="submit" class="submit-button">{{t "Submit a request"}}</button>
             </form>
         </section>
     </main>

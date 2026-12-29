@@ -35,7 +35,7 @@ func renderAccount(w http.ResponseWriter, status int, mode, token, message, noti
 	// the same-origin Referer fallback used by the request-origin check.
 	w.Header().Set("Referrer-Policy", "same-origin")
 	// Render before committing status so a template failure cannot produce a partial page.
-	body, err := renderTemplateBytes(tmpl, data)
+	body, err := renderTemplateBytes(localized(w, tmpl), data)
 	if err != nil {
 		ErrorHandler(w, "Unable to render account page", 500)
 		return

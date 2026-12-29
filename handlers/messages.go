@@ -116,7 +116,7 @@ func MessagesHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Template error", http.StatusInternalServerError)
 		return
 	}
-	body, err := renderTemplateBytes(tmpl, data)
+	body, err := renderTemplateBytes(localized(w, tmpl), data)
 	if err != nil {
 		ErrorHandler(w, "Unable to render the page", http.StatusInternalServerError)
 		return

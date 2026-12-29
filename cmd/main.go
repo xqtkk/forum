@@ -102,7 +102,7 @@ func newMux() *http.ServeMux {
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
 		"/settings": handlers.SettingsHandler, "/follow": handlers.FollowHandler, "/post-history": handlers.PostHistoryHandler, "/account/password": handlers.ChangePasswordHandler, "/account/change-email": handlers.ChangeEmailHandler, "/confirm-email": handlers.ConfirmEmailHandler, "/account/delete": handlers.DeleteAccountHandler,
 		"/audit": handlers.AuditHandler, "/stats": handlers.StatsHandler, "/preview": handlers.PreviewHandler, "/notifications/stream": handlers.NotificationStreamHandler,
-		"/messages": handlers.MessagesHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
+		"/messages": handlers.MessagesHandler, "/lang": handlers.LangHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
 	}
 	if handlers.DevMode() {
 		handlers.DevRoutes(mux)
@@ -147,7 +147,7 @@ func run(ctx context.Context) error {
 		}
 	}()
 	app := &handlers.App{DB: db}
-	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.ProtectRequests(newMux())))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
+	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.Localize(handlers.ProtectRequests(newMux()))))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
 	errorsCh := make(chan error, 1)
 	go func() {
 		log.Printf("Forum listening on %s", os.Getenv("PUBLIC_BASE_URL"))

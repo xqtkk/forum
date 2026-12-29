@@ -1,19 +1,19 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Statistics · Forum</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
+<!doctype html><html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{t "Statistics · Forum"}}</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-stats">{{template "site-header" .}}
 <main><section class="content">
-<h1>Statistics</h1>
+<h1>{{t "Statistics"}}</h1>
 <div class="stat-tiles">
-<div class="stat-tile"><span class="stat-label">Members</span><strong>{{.Totals.Users}}</strong><span class="stat-note">+{{.Totals.NewUsersWeek}} this week</span></div>
-<div class="stat-tile"><span class="stat-label">Posts</span><strong>{{.Totals.Posts}}</strong>{{if .Totals.PendingPosts}}<a class="stat-note" href="/moderation">{{.Totals.PendingPosts}} waiting for approval</a>{{else}}<span class="stat-note">none waiting</span>{{end}}</div>
-<div class="stat-tile"><span class="stat-label">Comments</span><strong>{{.Totals.Comments}}</strong></div>
-<div class="stat-tile"><span class="stat-label">Open reports</span><strong>{{.Totals.OpenReports}}</strong>{{if .Totals.OpenReports}}<a class="stat-note" href="/reports">Review</a>{{end}}</div>
-<div class="stat-tile"><span class="stat-label">Moderators</span><strong>{{.Totals.Moderators}}</strong></div>
-<div class="stat-tile"><span class="stat-label">Suspended</span><strong>{{.Totals.Suspended}}</strong></div>
+<div class="stat-tile"><span class="stat-label">{{t "Members"}}</span><strong>{{.Totals.Users}}</strong><span class="stat-note">+{{.Totals.NewUsersWeek}} {{t "this week"}}</span></div>
+<div class="stat-tile"><span class="stat-label">{{t "Posts"}}</span><strong>{{.Totals.Posts}}</strong>{{if .Totals.PendingPosts}}<a class="stat-note" href="/moderation">{{.Totals.PendingPosts}} {{t "waiting for approval"}}</a>{{else}}<span class="stat-note">{{t "none waiting"}}</span>{{end}}</div>
+<div class="stat-tile"><span class="stat-label">{{t "Comments"}}</span><strong>{{.Totals.Comments}}</strong></div>
+<div class="stat-tile"><span class="stat-label">{{t "Open reports"}}</span><strong>{{.Totals.OpenReports}}</strong>{{if .Totals.OpenReports}}<a class="stat-note" href="/reports">{{t "Review"}}</a>{{end}}</div>
+<div class="stat-tile"><span class="stat-label">{{t "Moderators"}}</span><strong>{{.Totals.Moderators}}</strong></div>
+<div class="stat-tile"><span class="stat-label">{{t "Suspended members"}}</span><strong>{{.Totals.Suspended}}</strong></div>
 </div>
-<h2>Last {{.StatsDays}} days</h2>
-<div class="chart-grid-list">{{range .Series}}<figure class="chart-card"><figcaption><span>{{.Title}}</span><strong>{{.Total}}</strong></figcaption>{{.Chart}}</figure>{{end}}</div>
-{{if .Series}}<details class="chart-table"><summary>Show as a table</summary><table><thead><tr><th>Day (UTC)</th>{{range .Series}}<th>{{.Title}}</th>{{end}}</tr></thead><tbody>
+<h2>{{t "Last"}} {{.StatsDays}} {{t "days"}}</h2>
+<div class="chart-grid-list">{{range .Series}}<figure class="chart-card"><figcaption><span>{{t .Title}}</span><strong>{{.Total}}</strong></figcaption>{{.Chart}}</figure>{{end}}</div>
+{{if .Series}}<details class="chart-table"><summary>{{t "Show as a table"}}</summary><table><thead><tr><th>{{t "Day (UTC)"}}</th>{{range .Series}}<th>{{t .Title}}</th>{{end}}</tr></thead><tbody>
 {{$series := .Series}}{{range $i, $d := (index .Series 0).Days}}<tr><td>{{$d.Day}}</td>{{range $series}}<td>{{(index .Days $i).Count}}</td>{{end}}</tr>{{end}}
 </tbody></table></details>{{end}}
-<p class="muted">Days are counted in UTC. Deleted accounts are not counted as members.</p>
+<p class="muted">{{t "Days are counted in UTC. Deleted accounts are not counted as members."}}</p>
 </section></main>{{template "site-footer" .}}</body></html>

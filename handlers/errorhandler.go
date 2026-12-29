@@ -12,10 +12,11 @@ type Errors struct {
 }
 
 func ErrorHandler(w http.ResponseWriter, message string, code int) {
+	message = translate(langOf(w), message)
 	tmpl, err := parsePage("error.html")
 	var body bytes.Buffer
 	if err == nil {
-		err = tmpl.Execute(&body, Errors{message, code})
+		err = localized(w, tmpl).Execute(&body, Errors{message, code})
 	}
 	if err != nil {
 		log.Printf("error-page: %v", err)

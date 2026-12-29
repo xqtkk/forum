@@ -1,42 +1,42 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Moderation · Forum</title>
+  <title>{{t "Moderation · Forum"}}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-moderation">
 {{template "site-header" .}}
 <main>
   <section class="content">
-    <h1>Moderation queue</h1>
+    <h1>{{t "Moderation queue"}}</h1>
     {{if .Admin}}
     <form class="premod-form" method="post" action="/moderation?action=mode">
-      <fieldset class="premod-options" aria-label="Pre-moderation">
-        <label class="premod-option"><input type="radio" name="mode" value="off" {{if eq .Mode "off"}}checked{{end}}><span><strong>Off</strong><small>Every post is published at once.</small></span></label>
-        <label class="premod-option"><input type="radio" name="mode" value="new" {{if eq .Mode "new"}}checked{{end}}><span><strong>Newcomers</strong><small>Posts by users with fewer than {{.NewcomerPosts}} published posts wait for approval.</small></span></label>
-        <label class="premod-option"><input type="radio" name="mode" value="all" {{if eq .Mode "all"}}checked{{end}}><span><strong>Everyone</strong><small>Every post by a regular user waits for approval.</small></span></label>
+      <fieldset class="premod-options" aria-label="{{t "Pre-moderation"}}">
+        <label class="premod-option"><input type="radio" name="mode" value="off" {{if eq .Mode "off"}}checked{{end}}><span><strong>{{t "Off"}}</strong><small>{{t "Every post is published at once."}}</small></span></label>
+        <label class="premod-option"><input type="radio" name="mode" value="new" {{if eq .Mode "new"}}checked{{end}}><span><strong>{{t "Newcomers"}}</strong><small>{{t "Posts by users with fewer than"}} {{.NewcomerPosts}} {{t "published posts wait for approval."}}</small></span></label>
+        <label class="premod-option"><input type="radio" name="mode" value="all" {{if eq .Mode "all"}}checked{{end}}><span><strong>{{t "Everyone"}}</strong><small>{{t "Every post by a regular user waits for approval."}}</small></span></label>
       </fieldset>
-      <button type="submit" class="primary small">Save</button>
+      <button type="submit" class="primary small">{{t "Save"}}</button>
     </form>
     {{else}}
-    <p class="muted">Pre-moderation: <strong>{{if eq .Mode "off"}}off{{else if eq .Mode "new"}}newcomers{{else}}everyone{{end}}</strong>. The administrator sets this mode.</p>
+    <p class="muted">{{t "Pre-moderation:"}} <strong>{{if eq .Mode "off"}}{{t "off"}}{{else if eq .Mode "new"}}{{t "newcomers"}}{{else}}{{t "everyone"}}{{end}}</strong>{{t ". The administrator sets this mode."}}</p>
     {{end}}
 
-    <h2 class="queue-title">Waiting for approval{{if .Queue}} · {{len .Queue}}{{end}}</h2>
+    <h2 class="queue-title">{{t "Waiting for approval"}}{{if .Queue}} · {{len .Queue}}{{end}}</h2>
     {{range .Queue}}
     <article class="queue-item">
-      <p class="post-meta">by <a href="/profile?id={{.AuthorID}}">{{.Author}}</a> · {{when .CreatedAt}}{{if .Category}} · {{.Category}}{{end}}</p>
+      <p class="post-meta">{{t "by"}} <a href="/profile?id={{.AuthorID}}">{{.Author}}</a> · {{when .CreatedAt}}{{if .Category}} · {{.Category}}{{end}}</p>
       <h3><a href="/post?id={{.ID}}">{{.Title}}</a></h3>
       <p class="queue-content">{{.Content}}</p>
-      {{if .ImagePath}}<img class="discussion-image" src="/{{.ImagePath}}" alt="Image attached to {{.Title}}" loading="lazy">{{end}}
+      {{if .ImagePath}}<img class="discussion-image" src="/{{.ImagePath}}" alt="{{t "Image attached to"}} {{.Title}}" loading="lazy">{{end}}
       <div class="queue-actions">
-        <form method="post" action="/moderation?action=approve&id={{.ID}}"><button type="submit" class="primary small">Approve</button></form>
-        <form method="post" action="/moderation?action=reject&id={{.ID}}" data-confirm="Reject and delete “{{.Title}}”? The author will be notified."><button type="submit" class="delete-button small">Reject</button></form>
+        <form method="post" action="/moderation?action=approve&id={{.ID}}"><button type="submit" class="primary small">{{t "Approve"}}</button></form>
+        <form method="post" action="/moderation?action=reject&id={{.ID}}" data-confirm="{{t "Reject and delete “"}}{{.Title}}{{t "”? The author will be notified."}}"><button type="submit" class="delete-button small">{{t "Reject"}}</button></form>
       </div>
     </article>
     {{else}}
-    <p class="no-posts">Nothing is waiting for approval.</p>
+    <p class="no-posts">{{t "Nothing is waiting for approval."}}</p>
     {{end}}
   </section>
 </main>

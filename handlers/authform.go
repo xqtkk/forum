@@ -20,7 +20,8 @@ func renderAuth(w http.ResponseWriter, name string, status int, data authForm) {
 		ErrorHandler(w, "Template loading error", 500)
 		return
 	}
-	if err = tmpl.Execute(&body, data); err != nil {
+	data.Check = translate(langOf(w), data.Check)
+	if err = localized(w, tmpl).Execute(&body, data); err != nil {
 		ErrorHandler(w, "Template rendering error", 500)
 		return
 	}

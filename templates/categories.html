@@ -1,37 +1,37 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Categories</title>
+  <title>{{t "Categories"}}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-categories">
 {{template "site-header" .}}
 <main>
   <section class="content">
-    <h1>Categories</h1>
+    <h1>{{t "Categories"}}</h1>
 
     <div class="category-section">
-      <h2>Add Category</h2>
+      <h2>{{t "Add Category"}}</h2>
       <form method="post" action="/categories?action=create" class="category-form">
-        <input type="text" name="name" aria-label="Category name" placeholder="Category name" required>
-        <button type="submit">Add Category</button>
+        <input type="text" name="name" aria-label="{{t "Category name"}}" placeholder="{{t "Category name"}}" required>
+        <button type="submit">{{t "Add Category"}}</button>
       </form>
     </div>
 
     <div class="category-list">
-      <h2>Existing Categories</h2>
+      <h2>{{t "Existing Categories"}}</h2>
       <ul>
         {{range .Categories}}
         <li class="category-item">
           <span class="category-name">{{.Name}}</span>
           <div class="category-actions">
             <form method="post" action="/categories?action=edit&id={{.ID}}">
-              <input type="text" name="name" aria-label="New category name" placeholder="New name" required>
-              <button type="submit" class="edit-btn icon-button" aria-label="Rename category" title="Rename"><span class="icon icon-edit" aria-hidden="true"></span></button>
+              <input type="text" name="name" aria-label="{{t "New category name"}}" placeholder="{{t "New name"}}" required>
+              <button type="submit" class="edit-btn icon-button" aria-label="{{t "Rename category"}}" title="{{t "Rename"}}"><span class="icon icon-edit" aria-hidden="true"></span></button>
             </form>
             <form method="post" action="/categories?action=delete&id={{.ID}}">
-              <button type="submit" class="delete-btn icon-button" aria-label="Delete category" title="Delete"><span class="icon icon-trash" aria-hidden="true"></span></button>
+              <button type="submit" class="delete-btn icon-button" aria-label="{{t "Delete category"}}" title="{{t "Delete"}}"><span class="icon icon-trash" aria-hidden="true"></span></button>
             </form>
           </div>
         </li>

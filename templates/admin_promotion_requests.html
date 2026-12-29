@@ -1,25 +1,25 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Applications for promotion to moderator</title>
+    <title>{{t "Applications for promotion to moderator"}}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
 <body class="page-admin-promotion-requests">
 {{template "site-header" .}}
 <main>
     <section class="content">
-        <h1 class="title">Applications for promotion to moderator</h1>
+        <h1 class="title">{{t "Applications for promotion to moderator"}}</h1>
 
         {{if .Requests}}
         <table class="requests-table">
             <thead>
             <tr>
-                <th>UserID</th>
-                <th>Username</th>
-                <th>Reason</th>
-                <th>Submitted</th>
-                <th>Actions</th>
+                <th>{{t "UserID"}}</th>
+                <th>{{t "Username"}}</th>
+                <th>{{t "Reason"}}</th>
+                <th>{{t "Submitted"}}</th>
+                <th>{{t "Actions"}}</th>
             </tr>
             </thead>
             <tbody>
@@ -33,11 +33,11 @@
                     <div class="action-buttons">
                         <form action="/approve-request" method="POST" >
                             <input type="hidden" name="request_id" value="{{.ID}}">
-                            <button type="submit" class="btn btn-approve">Approve</button>
+                            <button type="submit" class="btn btn-approve">{{t "Approve"}}</button>
                         </form>
                         <form action="/deny-request" method="POST">
                             <input type="hidden" name="request_id" value="{{.ID}}">
-                            <button type="submit" class="btn btn-deny">Reject</button>
+                            <button type="submit" class="btn btn-deny">{{t "Reject"}}</button>
                         </form>
                     </div>
                 </td>
@@ -47,7 +47,7 @@
         </table>
         {{else}}
         <div class="no-requests">
-            <p>There are no active promotion requests</p>
+            <p>{{t "There are no active promotion requests"}}</p>
         </div>
         {{end}}
     </section>

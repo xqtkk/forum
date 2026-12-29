@@ -12,7 +12,7 @@ import (
 )
 
 func parsePage(name string) (*template.Template, error) {
-	return template.New(name).Funcs(templateFuncs).ParseFS(templateFS(), name, "layout.html")
+	return template.New(name).Funcs(templateFuncs).Funcs(pageFuncs(langEN)).ParseFS(templateFS(), name, "layout.html")
 }
 
 var templateFuncs = template.FuncMap{
@@ -48,6 +48,7 @@ var templateFuncs = template.FuncMap{
 func templatesEmbedded() fs.FS { return templates.Files }
 
 func executeTemplate(w http.ResponseWriter, tmpl *template.Template, data interface{}) error {
+	tmpl = localized(w, tmpl)
 	var body bytes.Buffer
 	if err := tmpl.Execute(&body, data); err != nil {
 		log.Printf("template=%s error=%v", tmpl.Name(), err)
