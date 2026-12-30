@@ -30,6 +30,9 @@ var clientLimits = struct {
 }{entries: make(map[string]clientLimit)}
 
 func main() {
+	if err := serverconfig.LoadEnvFile("forum.env"); err != nil {
+		log.Fatalf("forum.env: %v", err)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}

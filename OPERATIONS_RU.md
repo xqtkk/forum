@@ -141,3 +141,34 @@ Grafana слушает только 127.0.0.1:3000. Откройте её чер
 ## API
 
 Описание — в [API_RU.md](API_RU.md). Токены создаются в настройках, хранятся только в виде хеша и могут иметь срок действия.
+
+## Копии в Google Drive (необязательно)
+
+Каждая ежедневная копия шифруется (AES-256-GCM) и загружается в папку «Forum backups» вашего Google Drive. В Drive хранятся копии за 30 дней (`GDRIVE_KEEP_DAYS`), более старые удаляются. Форум получает доступ только к файлам, которые создал сам (разрешение `drive.file`), остальное содержимое Drive ему не видно.
+
+**Один раз в Google Cloud Console** (console.cloud.google.com):
+
+1. Создайте проект или возьмите существующий.
+2. «APIs & Services» → «Library» → включите **Google Drive API**.
+3. «OAuth consent screen»: тип External, заполните название и почту. Затем нажмите **Publish app**. В режиме Testing Google отзывает вход через 7 дней, и копии перестанут загружаться.
+4. «Credentials» → «Create credentials» → «OAuth client ID» → тип **TVs and Limited Input devices**. Скопируйте Client ID и Client secret.
+
+**Затем в папке форума:**
+
+```
+forum-manage.exe -gdrive-setup
+```
+
+Программа спросит Client ID и secret, покажет адрес google.com/device и код. Войдите в свой аккаунт Google и разрешите доступ. Настройки и новый ключ шифрования запишутся в файл `forum.env` рядом с форумом; форум читает этот файл при запуске. Ключ `BACKUP_ENCRYPTION_KEY` сохраните ещё и в менеджере паролей: без него копии не открыть.
+
+Проверить сразу, не дожидаясь следующего часа: `forum-manage.exe -gdrive-backup-now`.
+
+**Восстановление:** скачайте файл `forum-ГГГГММДД.db.enc` из Drive и выполните
+
+```
+forum-manage.exe -decrypt-backup forum-20261230.db.enc -out forum.db
+```
+
+(форум при этом должен быть остановлен, а старый `forum.db` лучше переименовать).
+
+На сервере в Docker те же значения задаются в `.env` (переменные `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`, `BACKUP_ENCRYPTION_KEY`). Получить их можно той же командой на ноутбуке и перенести.

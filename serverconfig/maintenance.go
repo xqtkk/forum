@@ -44,6 +44,9 @@ func DailyBackup(db *sql.DB) error {
 	if _, _, err := offsiteFromEnv(); err != nil {
 		return err
 	}
+	if _, _, err := gdriveFromEnv(); err != nil {
+		return err
+	}
 	dir := backupDir()
 	today := todayBackup()
 	if _, err := os.Stat(today); os.IsNotExist(err) {
@@ -59,8 +62,8 @@ func DailyBackup(db *sql.DB) error {
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -7)
 	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), ".db.uploaded") {
-			if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(entry.Name(), ".uploaded"))); os.IsNotExist(err) {
+		if marker := filepath.Ext(entry.Name()); strings.HasSuffix(entry.Name(), ".db"+marker) && (marker == ".uploaded" || marker == gdriveMarkerName) {
+			if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(entry.Name(), marker))); os.IsNotExist(err) {
 				_ = os.Remove(filepath.Join(dir, entry.Name()))
 			}
 			continue
@@ -92,8 +95,13 @@ func Maintain(ctx context.Context, db *sql.DB) {
 			}
 			if err := DailyBackup(db); err != nil {
 				log.Printf("scheduled backup failed: %v", err)
-			} else if err = OffsiteBackup(ctx); err != nil {
-				log.Printf("off-site backup failed, retrying in an hour: %v", err)
+			} else {
+				if err = OffsiteBackup(ctx); err != nil {
+					log.Printf("off-site backup failed, retrying in an hour: %v", err)
+				}
+				if err = GDriveBackup(ctx); err != nil {
+					log.Printf("Google Drive backup failed, retrying in an hour: %v", err)
+				}
 			}
 		}
 	}

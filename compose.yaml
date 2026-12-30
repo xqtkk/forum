@@ -27,6 +27,12 @@ services:
       BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
       BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
       BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-forum/}
+      # Encrypted daily copies in Google Drive (optional; forum-manage -gdrive-setup).
+      GDRIVE_CLIENT_ID: ${GDRIVE_CLIENT_ID:-}
+      GDRIVE_CLIENT_SECRET: ${GDRIVE_CLIENT_SECRET:-}
+      GDRIVE_REFRESH_TOKEN: ${GDRIVE_REFRESH_TOKEN:-}
+      GDRIVE_KEEP_DAYS: ${GDRIVE_KEEP_DAYS:-30}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
       # Address for vulnerability reports in /.well-known/security.txt.
       SECURITY_CONTACT: ${SECURITY_CONTACT:-}
       # Telegram notifications (optional): a bot made with @BotFather.

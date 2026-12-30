@@ -28,3 +28,6 @@ config.local.ps1
 # Dev-mode sync archives
 forum-sync*.tar
 deploy/monitoring/metrics_token
+
+# Local settings and secrets
+forum.env
