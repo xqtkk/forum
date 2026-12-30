@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run in OCI Cloud Shell. Creates the free forum server (VM.Standard.A1.Flex,
-# 1 OCPU, 6 GB, Ubuntu 24.04) and retries every zone every 30 seconds until one
+# 1 OCPU, 6 GB, Ubuntu 24.04) and retries every zone about every two minutes until one
 # has room. Output goes to ~/launch.log.
 T=$OCI_TENANCY
 KEY=${FORUM_SSH_KEY:-'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICEh9NCq2ArBuMdlV7NhoQAn5o+TV1PSCGi2iBY0MSZz oracle-forum'}
@@ -27,7 +27,10 @@ while true; do
   for AD in $ADS; do
     OUT=$(oci compute instance launch -c "$T" --availability-domain "$AD" --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' --image-id "$IMG" --subnet-id "$SUBNET" --assign-public-ip true --display-name forum --ssh-authorized-keys-file ~/forum.pub --no-retry 2>&1)
     if echo "$OUT" | grep -q '"lifecycle-state"'; then echo "$(date -u +%T) CREATED in $AD"; echo "$OUT" | grep -m1 '"id"'; exit 0; fi
-    echo "$(date -u +%T) try $n ${AD##*:}: $(echo "$OUT" | grep -o '"message": "[^"]*"' | head -1)"
+    MSG=$(echo "$OUT" | grep -o '"message": "[^"]*"' | head -1)
+    echo "$(date -u +%T) try $n ${AD##*:}: $MSG"
+    # Oracle limits how often a free account may ask; back off when it says so.
+    if echo "$MSG" | grep -q "Too many requests"; then sleep 120; else sleep 20; fi
   done
-  sleep 30
+  sleep 40
 done
