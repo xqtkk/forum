@@ -37,6 +37,11 @@ type Comment struct {
 	Hidden bool
 	// New marks a comment written since the viewer last opened the post.
 	New bool
+	// Sticker is the sticker key ("" for none); StickerURL and StickerLabel
+	// are filled in by the handler ("" URL: the sticker was removed).
+	Sticker      string
+	StickerURL   string
+	StickerLabel string
 }
 
 type Post struct {
@@ -196,7 +201,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 		 COALESCE(c.reply_to_id, 0),
 		 c.updated_at IS NOT NULL,
 		 COALESCE(u.role, ''),
-		 ` + ReputationSQL + `
+		 ` + ReputationSQL + `,
+		 c.sticker
 		FROM comments c
 		LEFT JOIN users u ON c.user_id = u.id
 		WHERE c.post_id = ?
@@ -213,7 +219,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	var all []Comment
 	for rows.Next() {
 		var comment Comment
-		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited, &comment.AuthorRole, &comment.AuthorReputation)
+		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited, &comment.AuthorRole, &comment.AuthorReputation, &comment.Sticker)
 		if err != nil {
 			log.Printf("skipping comment due to error: %v", err) // Логируем ошибку, но не прерываем выполнение
 			continue

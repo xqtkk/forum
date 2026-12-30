@@ -33,7 +33,7 @@ func ExportHandler(w http.ResponseWriter, r *http.Request) {
 		{"profile", "SELECT id,username,email,bio,role,avatar_path,CAST(created_at AS TEXT) AS created_at,email_verified,totp_enabled,digest_weekly,lang FROM users WHERE id=?", nil},
 		{"posts", "SELECT id,title,content,status,CAST(created_at AS TEXT) AS created_at,updated_at,liked,disliked,views,image_path,publish_at FROM posts WHERE author_id=? ORDER BY id", nil},
 		{"post_images", "SELECT i.post_id,i.path FROM post_images i JOIN posts p ON p.id=i.post_id WHERE p.author_id=? ORDER BY i.post_id,i.position", nil},
-		{"comments", "SELECT id,post_id,parent_id,content,CAST(created_at AS TEXT) AS created_at,liked,disliked FROM comments WHERE user_id=? ORDER BY id", nil},
+		{"comments", "SELECT id,post_id,parent_id,content,sticker,CAST(created_at AS TEXT) AS created_at,liked,disliked FROM comments WHERE user_id=? ORDER BY id", nil},
 		{"messages", "SELECT m.id,s.username AS sender,r.username AS recipient,m.body,m.created_at,m.read_at FROM messages m JOIN users s ON s.id=m.sender_id JOIN users r ON r.id=m.recipient_id WHERE m.sender_id=?1 OR m.recipient_id=?1 ORDER BY m.id", nil},
 		{"post_reactions", "SELECT post_id,reaction_type FROM post_reactions WHERE user_id=?", nil},
 		{"comment_reactions", "SELECT comment_id,reaction_type FROM comment_reactions WHERE user_id=?", nil},

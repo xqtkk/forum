@@ -308,3 +308,51 @@ document.querySelectorAll('time.local-time[datetime]').forEach(t=>{const d=new D
  let ticking=false;
  window.addEventListener('scroll',()=>{if(ticking)return;ticking=true;requestAnimationFrame(()=>{button.hidden=window.scrollY<900;ticking=false;});},{passive:true});
 })();
+// Stickers: the picker opens under a comment or reply form. With an empty
+// text box a tapped sticker is sent at once (as in Telegram); otherwise it is
+// attached below the text and sent with it.
+(function(){
+ const tpl=document.getElementById('sticker-picker');
+ if(!tpl)return;
+ const close=form=>{const p=form.querySelector('.sticker-picker');if(p)p.hidden=true;form.querySelector('[data-sticker-toggle]')?.setAttribute('aria-expanded','false');};
+ const choose=(form,key,src,label)=>{
+  const input=form.querySelector('[data-sticker-input]'),preview=form.querySelector('[data-sticker-preview]'),text=form.querySelector('textarea[name=content]');
+  input.value=key;
+  if(text)text.required=!key;
+  if(!key){preview.hidden=true;return;}
+  const img=preview.querySelector('img');img.src=src;img.alt=label;preview.hidden=false;
+ };
+ document.addEventListener('click',event=>{
+  const toggle=event.target.closest('[data-sticker-toggle]');
+  if(toggle){
+   const form=toggle.closest('form');let picker=form.querySelector('.sticker-picker');
+   if(!picker){picker=tpl.content.firstElementChild.cloneNode(true);form.querySelector('[data-sticker-preview]').after(picker);picker.hidden=true;}
+   picker.hidden=!picker.hidden;toggle.setAttribute('aria-expanded',String(!picker.hidden));
+   if(!picker.hidden)picker.querySelector('.sticker-choice')?.focus();
+   return;
+  }
+  const tab=event.target.closest('[data-sticker-tab]');
+  if(tab){
+   const picker=tab.closest('.sticker-picker');
+   picker.querySelectorAll('[data-sticker-tab]').forEach(t=>t.setAttribute('aria-selected',String(t===tab)));
+   picker.querySelectorAll('[data-sticker-pack]').forEach(g=>{g.hidden=g.dataset.stickerPack!==tab.dataset.stickerTab;});
+   return;
+  }
+  const pick=event.target.closest('.sticker-choice');
+  if(pick){
+   const form=pick.closest('form');
+   choose(form,pick.dataset.sticker,pick.dataset.src,pick.getAttribute('aria-label'));
+   close(form);
+   const text=form.querySelector('textarea[name=content]');
+   if(text&&!text.value.trim())form.requestSubmit();
+   return;
+  }
+  const clear=event.target.closest('[data-sticker-clear]');
+  if(clear){choose(clear.closest('form'),'');}
+ });
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  const picker=event.target.closest?.('.sticker-picker');
+  if(picker&&!picker.hidden){event.stopPropagation();const form=picker.closest('form');close(form);form.querySelector('[data-sticker-toggle]')?.focus();}
+ });
+})();

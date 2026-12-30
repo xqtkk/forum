@@ -114,6 +114,11 @@ func saveImageHeader(header *multipart.FileHeader, maxSize int64, tooBig string)
 		_ = os.Remove(name)
 		return "", errors.New("Unable to save image")
 	}
+	// Location, camera and other metadata never reach other people.
+	if err = stripImageMetadata(filepath.ToSlash(name), format); err != nil {
+		_ = os.Remove(name)
+		return "", errImageFormat
+	}
 	return filepath.ToSlash(name), nil
 }
 

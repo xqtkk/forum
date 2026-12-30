@@ -55,7 +55,17 @@ func ToggleDislike(db *sql.DB, postID, userID int) error {
 	return toggleReaction(db, "post", postID, userID, "dislike")
 }
 func AddComment(db *sql.DB, postID, userID int, content string) error {
-	return addComment(db, postID, userID, 0, content)
+	return addComment(db, postID, userID, 0, content, "")
+}
+
+// AddCommentWithSticker adds a comment or reply (parentID > 0) that may carry
+// a sticker; with a sticker the text may be empty. The caller checks that
+// the sticker exists.
+func AddCommentWithSticker(db *sql.DB, postID, userID, parentID int, content, sticker string) error {
+	if parentID < 0 {
+		return fmt.Errorf("invalid parent comment")
+	}
+	return addComment(db, postID, userID, parentID, content, sticker)
 }
 
 // AddReply adds a reply to a comment. Replies are kept one level deep: a reply
@@ -64,12 +74,12 @@ func AddReply(db *sql.DB, postID, userID, parentID int, content string) error {
 	if parentID < 1 {
 		return fmt.Errorf("invalid parent comment")
 	}
-	return addComment(db, postID, userID, parentID, content)
+	return addComment(db, postID, userID, parentID, content, "")
 }
 
-func addComment(db *sql.DB, postID, userID, parentID int, content string) error {
+func addComment(db *sql.DB, postID, userID, parentID int, content, sticker string) error {
 	content = strings.TrimSpace(content)
-	if len([]rune(content)) < 1 || len([]rune(content)) > 5000 {
+	if n := len([]rune(content)); (n < 1 && sticker == "") || n > 5000 {
 		return fmt.Errorf("comment must contain 1–5,000 characters")
 	}
 	tx, err := db.Begin()
@@ -102,7 +112,7 @@ func addComment(db *sql.DB, postID, userID, parentID int, content string) error 
 	if parentID > 0 {
 		replyTo = parentID
 	}
-	result, err := tx.Exec("INSERT INTO comments(post_id,user_id,content,parent_id,reply_to_id) VALUES(?,?,?,?,?)", postID, userID, content, parent, replyTo)
+	result, err := tx.Exec("INSERT INTO comments(post_id,user_id,content,parent_id,reply_to_id,sticker) VALUES(?,?,?,?,?,?)", postID, userID, content, parent, replyTo, sticker)
 	if err != nil {
 		return err
 	}
@@ -110,27 +120,32 @@ func addComment(db *sql.DB, postID, userID, parentID int, content string) error 
 	if err != nil {
 		return err
 	}
+	// Notifications and activity show text; a sticker alone shows as [sticker].
+	summary := content
+	if summary == "" {
+		summary = StickerText
+	}
 	activity := "You commented"
 	if parentID > 0 {
 		activity = "You replied to a comment"
 	}
-	if _, err = tx.Exec("INSERT INTO activities(user_id,activity_type,post_id,comment_id,comment_content) VALUES(?,?,?,?,?)", userID, activity, postID, commentID, content); err != nil {
+	if _, err = tx.Exec("INSERT INTO activities(user_id,activity_type,post_id,comment_id,comment_content) VALUES(?,?,?,?,?)", userID, activity, postID, commentID, summary); err != nil {
 		return err
 	}
 	if parentAuthor != 0 && parentAuthor != userID {
-		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a reply',?,?,?)", parentAuthor, postID, commentID, content); err != nil {
+		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a reply',?,?,?)", parentAuthor, postID, commentID, summary); err != nil {
 			return err
 		}
 	}
 	if owner != userID && owner != parentAuthor {
-		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a comment',?,?,?)", owner, postID, commentID, content); err != nil {
+		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a comment',?,?,?)", owner, postID, commentID, summary); err != nil {
 			return err
 		}
 	}
 	if err = notifyMentions(tx, content, postID, commentID, userID, parentAuthor); err != nil {
 		return err
 	}
-	if err = NotifyFollowersOfComment(tx, postID, int(commentID), userID, []int{owner, parentAuthor}, content); err != nil {
+	if err = NotifyFollowersOfComment(tx, postID, int(commentID), userID, []int{owner, parentAuthor}, summary); err != nil {
 		return err
 	}
 	return tx.Commit()
