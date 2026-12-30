@@ -26,6 +26,8 @@ func main() {
 	gdriveNow := flag.Bool("gdrive-backup-now", false, "Make today's backup and upload it to Google Drive now")
 	decrypt := flag.String("decrypt-backup", "", "Decrypt a backup downloaded from Google Drive (needs BACKUP_ENCRYPTION_KEY)")
 	decryptOut := flag.String("out", "", "Where -decrypt-backup writes the database (default: the name without .enc)")
+	restoreImages := flag.Bool("gdrive-restore-uploads", false, "Bring the images in Google Drive back into uploads/ (existing ones are kept)")
+	withDeleted := flag.Bool("with-deleted", false, "With -gdrive-restore-uploads: also images deleted from the forum lately")
 	flag.Parse()
 	if err := serverconfig.LoadEnvFile("forum.env"); err != nil {
 		log.Fatalf("forum.env: %v", err)
@@ -36,6 +38,13 @@ func main() {
 		return
 	case *gdriveSetup:
 		setupGDrive()
+		return
+	case *restoreImages:
+		n, err := serverconfig.GDriveRestoreImages(context.Background(), *withDeleted)
+		if err != nil {
+			log.Fatalf("%d images restored, then: %v", n, err)
+		}
+		fmt.Printf("%d images restored into uploads/.\n", n)
 		return
 	case *decrypt != "":
 		key, err := serverconfig.ParseBackupKey(os.Getenv("BACKUP_ENCRYPTION_KEY"))
@@ -71,7 +80,7 @@ func main() {
 		if err = serverconfig.GDriveBackup(context.Background()); err != nil {
 			log.Fatal(err)
 		}
-		fmt.Println("Today's backup is in Google Drive, folder “Forum backups”.")
+		fmt.Println("Today's backup and the uploaded images are in Google Drive, folder “Forum backups”. An image added in the last 10 minutes follows within the hour.")
 	}
 	if *backup != "" {
 		if err = database.Backup(db, *backup); err != nil {
