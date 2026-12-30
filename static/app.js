@@ -54,8 +54,10 @@ if(notificationBadge){
  openStream();
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stream)refreshNotifications();});
 }
+// A form's address. form.action is not used: a field named "action" hides it.
+const formURL=form=>new URL(form.getAttribute('action')||'',window.location.href);
 document.querySelectorAll('form').forEach(form => {
- if (new URL(form.action).searchParams.get('action') === 'delete') {
+ if (formURL(form).searchParams.get('action') === 'delete') {
   if (!form.dataset.confirm) form.dataset.confirm = tr('Delete this item? This cannot be undone.','Удалить? Это нельзя отменить.');
  }
 });
@@ -63,23 +65,23 @@ document.querySelectorAll('form').forEach(form => {
 
 // Reaction forms retain their server fallback; JS avoids a document navigation.
 document.querySelectorAll('[data-reactions] form').forEach(form => {
- const action = new URL(form.action).searchParams.get('action');
+ const action = formURL(form).searchParams.get('action');
  if (!['like','dislike'].includes(action)) return;
  form.addEventListener('submit', async event => {
   event.preventDefault();
   const group = form.closest('[data-reactions]');
   if (group.dataset.pending) return;
   group.dataset.pending = 'true';
-  const buttons = [...group.querySelectorAll('form')].filter(f => ['like','dislike'].includes(new URL(f.action).searchParams.get('action'))).map(f=>f.querySelector('button'));
+  const buttons = [...group.querySelectorAll('form')].filter(f => ['like','dislike'].includes(formURL(f).searchParams.get('action'))).map(f=>f.querySelector('button'));
   buttons.forEach(button=>button.disabled=true);
   let status = group.querySelector('[data-reaction-status]');
   if (!status) {status=document.createElement('span');status.dataset.reactionStatus='';status.className='reaction-status';status.setAttribute('role','status');group.append(status);}
   status.textContent='';
   try {
-   const response = await fetch(form.action,{method:'POST',body:new URLSearchParams(new FormData(form)),headers:{Accept:'application/json'},credentials:'same-origin'});
+   const response = await fetch(formURL(form).href,{method:'POST',body:new URLSearchParams(new FormData(form)),headers:{Accept:'application/json'},credentials:'same-origin'});
    if (!response.ok) throw new Error(response.status===429?tr('Please wait before reacting again.','Подождите немного перед следующей реакцией.'):response.status===401?tr('Your session expired. Sign in again to react.','Сессия истекла. Войдите снова.'):tr('Unable to save reaction. Please retry.','Не удалось сохранить реакцию. Попробуйте ещё раз.'));
    const state = await response.json();
-   buttons.forEach(button=>{const kind=new URL(button.form.action).searchParams.get('action');const count=kind==='like'?state.likes:state.dislikes;const slot=button.querySelector('[data-reaction-count]');if(slot){slot.textContent=count;}else{button.textContent=(kind==='like'?tr('Like (','Нравится ('):tr('Dislike (','Не нравится ('))+count+')';}button.setAttribute('aria-pressed',String(state.reaction===kind));});
+   buttons.forEach(button=>{const kind=formURL(button.form).searchParams.get('action');const count=kind==='like'?state.likes:state.dislikes;const slot=button.querySelector('[data-reaction-count]');if(slot){slot.textContent=count;}else{button.textContent=(kind==='like'?tr('Like (','Нравится ('):tr('Dislike (','Не нравится ('))+count+')';}button.setAttribute('aria-pressed',String(state.reaction===kind));});
   } catch(error) {status.textContent=error.message;}
   finally {delete group.dataset.pending;buttons.forEach(button=>button.disabled=false);}
  });
@@ -276,7 +278,7 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape')document.que
   const button=form.querySelector('button[type=submit]');button.disabled=true;status.textContent='';
   const data=new URLSearchParams(new FormData(form));data.set('after',String(last));
   try{
-   const r=await fetch(form.action,{method:'POST',body:data,headers:{Accept:'application/json'},credentials:'same-origin'});
+   const r=await fetch(formURL(form).href,{method:'POST',body:data,headers:{Accept:'application/json'},credentials:'same-origin'});
    const answer=await r.json().catch(()=>({}));
    if(r.ok){area.value='';area.dispatchEvent(new Event('input'));add(answer.messages||[]);}
    else status.textContent=answer.error||tr('The message was not sent. Try again.','Сообщение не отправлено. Попробуйте ещё раз.');

@@ -1,0 +1,11 @@
+{
+  "name": "forum-e2e",
+  "private": true,
+  "description": "Browser tests: a real Chrome clicks through the forum's pages.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1"
+  }
+}

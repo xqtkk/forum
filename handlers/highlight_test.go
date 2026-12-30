@@ -59,3 +59,10 @@ func TestQuotes(t *testing.T) {
 		t.Fatalf("excerpt %q", got)
 	}
 }
+
+func TestCRLFCodeBlock(t *testing.T) {
+	out := string(renderMentions("```go\r\nfunc x() {}\r\n```", nil))
+	if !strings.Contains(out, `data-lang="go"`) || !strings.Contains(out, `tok-kw">func`) {
+		t.Fatalf("CRLF fence not highlighted: %s", out)
+	}
+}

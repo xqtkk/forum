@@ -33,6 +33,8 @@ var (
 // renderMentions renders text with formatting, links and @mentions of the
 // users in ids (lower-cased username → ID).
 func renderMentions(text string, ids map[string]int) template.HTML {
+	// Browsers send text boxes with CRLF line ends.
+	text = strings.ReplaceAll(text, "\r\n", "\n")
 	var out strings.Builder
 	last := 0
 	for _, m := range codeBlockPattern.FindAllStringSubmatchIndex(text, -1) {
