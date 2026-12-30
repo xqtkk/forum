@@ -9,5 +9,7 @@
 
 {$FORUM_DOMAIN} {
 	encode zstd gzip
+	# Metrics are for Prometheus inside the Docker network only.
+	respond /metrics 404
 	reverse_proxy forum:4000
 }

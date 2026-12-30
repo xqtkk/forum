@@ -295,6 +295,8 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 		"notifications": "Notification settings saved.",
 		"sessions":      "Done. That sign-in has ended.",
 		"alerts":        "Sign-in email setting saved.",
+		"telegram":      "Telegram settings saved.",
+		"tokens":        "The token was revoked.",
 	}[r.URL.Query().Get("notice")]
 	var twoFactor bool
 	var recoveryLeft int
@@ -331,6 +333,16 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 	var alerts bool
 	_ = db.QueryRow("SELECT login_alerts FROM users WHERE id=?", v.ID).Scan(&alerts)
 	data["LoginAlerts"] = alerts
+	if data["APITokens"], err = listAPITokens(db, v.ID); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	if telegramConfigured() {
+		var chatID int64
+		var forwardMessages bool
+		_ = db.QueryRow("SELECT telegram_chat_id,telegram_messages FROM users WHERE id=?", v.ID).Scan(&chatID, &forwardMessages)
+		data["Telegram"] = map[string]interface{}{"Bot": telegramUsername(), "Linked": chatID != 0, "Messages": forwardMessages}
+	}
 	data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
 	renderPage(w, "settings.html", data)
 }

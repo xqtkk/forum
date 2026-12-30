@@ -459,3 +459,4 @@ kbd{display:inline-block;min-width:22px;padding:2px 7px;border:1px solid var(--l
 .comment-item:target{animation:comment-flash 2.4s ease-out}
 @media(prefers-reduced-motion:reduce){.comment-item:target{animation:none}}
 [data-theme=dark] .comment-item:target{animation-name:comment-flash-dark}@keyframes comment-flash-dark{0%{background:#4a4320}100%{background:transparent}}
+.token-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px dashed var(--accent);border-radius:10px;background:var(--tint)}.token-box code{font-size:14px;word-break:break-all}

@@ -423,6 +423,8 @@ func migrate(db *sql.DB) error {
 			// notification sent there.
 			"ALTER TABLE users ADD COLUMN telegram_chat_id INTEGER NOT NULL DEFAULT 0",
 			"ALTER TABLE users ADD COLUMN telegram_sent_id INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN telegram_msg_sent_id INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN telegram_messages INTEGER NOT NULL DEFAULT 1",
 			"CREATE TABLE telegram_links(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)",
 			// Personal API tokens.
 			"CREATE TABLE api_tokens(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, can_write INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_used TEXT, expires_at TEXT)",

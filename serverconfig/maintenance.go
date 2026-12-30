@@ -85,7 +85,7 @@ func Maintain(ctx context.Context, db *sql.DB) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			for _, query := range []string{"DELETE FROM sessions WHERE expires_at<=CURRENT_TIMESTAMP", "DELETE FROM account_tokens WHERE expires_at<=CURRENT_TIMESTAMP", "DELETE FROM oauth_flows WHERE expires_at<=CURRENT_TIMESTAMP", "DELETE FROM login_attempts WHERE updated_at<datetime('now','-2 days') AND (blocked_until IS NULL OR blocked_until<CURRENT_TIMESTAMP)"} {
+			for _, query := range []string{"DELETE FROM sessions WHERE expires_at<=CURRENT_TIMESTAMP", "DELETE FROM account_tokens WHERE expires_at<=CURRENT_TIMESTAMP", "DELETE FROM oauth_flows WHERE expires_at<=CURRENT_TIMESTAMP", "DELETE FROM login_attempts WHERE updated_at<datetime('now','-2 days') AND (blocked_until IS NULL OR blocked_until<CURRENT_TIMESTAMP)", "DELETE FROM telegram_links WHERE expires_at<=CURRENT_TIMESTAMP", "DELETE FROM webauthn_challenges WHERE expires_at<=CURRENT_TIMESTAMP"} {
 				if _, err := db.ExecContext(ctx, query); err != nil {
 					log.Printf("maintenance failed: %v", err)
 				}

@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="{{lang}}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="referrer" content="no-referrer"><title>{{t "New API token"}} · {{t "Forum"}}</title><link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
+<body class="page-settings">{{template "site-header" .}}
+<main><section class="profile-settings settings-page"><p class="eyebrow">{{t "SETTINGS"}}</p><h1>{{t "New API token"}}</h1>
+<p>{{t "Copy it now: this is the only time it is shown. Keep it secret like a password."}}</p>
+<p class="token-box"><code id="new-token">{{.Token}}</code> <button type="button" class="button quiet small" data-copy-text="{{.Token}}"><span class="icon icon-copy" aria-hidden="true"></span>{{t "Copy"}}</button></p>
+<p class="muted"><strong>{{.TokenName}}</strong> · {{if .CanWrite}}{{t "can read and write"}}{{else}}{{t "read only"}}{{end}}</p>
+<h3>{{t "Try it"}}</h3>
+<pre class="code-block"><code>curl -H "Authorization: Bearer {{.Token}}" {{.BaseURL}}/api/v1/me</code></pre>
+<p><a class="button primary" href="/settings#api">{{t "Back to settings"}}</a></p>
+</section></main>{{template "site-footer" .}}</body></html>
