@@ -4,7 +4,9 @@ import (
 	"forum/database"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func LoginHandler(w http.ResponseWriter, r *http.Request) {
@@ -41,9 +43,8 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Unable to check sign-in limits", 500)
 		return
 	}
-	if blocked {
-		w.Header().Set("Retry-After", "900")
-		renderAuth(w, "login.html", 429, authForm{Email: email, Check: "Too many failed sign-in attempts. Try again in 15 minutes or reset your password."})
+	if blocked > 0 {
+		tooManyAttempts(w, email, blocked)
 		return
 	}
 	user, err := database.GetUserByEmail(db, email)
@@ -52,8 +53,13 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil || database.ComparePassword(user.PasswordHash, password) != nil {
-		if err := recordLoginFailure(db, email); err != nil {
+		lock, err := recordLoginFailure(db, email)
+		if err != nil {
 			ErrorHandler(w, "Unable to record sign-in attempt", 500)
+			return
+		}
+		if lock > 0 {
+			tooManyAttempts(w, email, lock)
 			return
 		}
 		data.Check = "Invalid email or password. For a social account, use its provider button."
@@ -76,4 +82,10 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	beginSignIn(w, r, db, user.ID)
+}
+
+// tooManyAttempts answers a sign-in while the account is locked.
+func tooManyAttempts(w http.ResponseWriter, email string, left time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(left.Seconds())+1))
+	renderAuth(w, "login.html", 429, authForm{Email: email, Check: translate(langOf(w), "Too many failed sign-in attempts. Try again in %d min or reset your password.", lockMinutes(left))})
 }

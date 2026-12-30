@@ -38,6 +38,10 @@ func RegisterHandler(w http.ResponseWriter, r *http.Request) {
 		invalid(err.Error())
 		return
 	}
+	if msg := breachedPasswordMessage(r, langOf(w), req.Password); msg != "" {
+		invalid(msg)
+		return
+	}
 	db, release, err := requestDB(r)
 	if err != nil {
 		ErrorHandler(w, "Database connection error", 500)

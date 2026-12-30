@@ -52,6 +52,12 @@ func DeleteAccount(db *sql.DB, userID int) error {
 		"DELETE FROM user_blocks WHERE blocker_id=? OR blocked_id=?1",
 		"DELETE FROM post_visits WHERE user_id=?",
 		"DELETE FROM notification_mutes WHERE user_id=?",
+		"DELETE FROM known_devices WHERE user_id=?",
+		"DELETE FROM telegram_links WHERE user_id=?",
+		"DELETE FROM api_tokens WHERE user_id=?",
+		"DELETE FROM passkeys WHERE user_id=?",
+		"DELETE FROM webauthn_challenges WHERE user_id=?",
+		"UPDATE users SET telegram_chat_id=0 WHERE id=?",
 		"UPDATE users SET digest_weekly=0, digest_sent_at=NULL, last_feed_visit=NULL, lang='' WHERE id=?",
 		// Their scheduled posts never go out.
 		"DELETE FROM posts WHERE author_id=? AND status='scheduled'",
