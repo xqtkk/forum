@@ -284,8 +284,13 @@ func lockoutLength(n int) time.Duration {
 	return min(d, longestLockout)
 }
 
+// rowQuerier is a database or a transaction.
+type rowQuerier interface {
+	QueryRow(query string, args ...interface{}) *sql.Row
+}
+
 // loginBlocked reports how long the account stays locked (0 if it is not).
-func loginBlocked(db *sql.DB, email string) (time.Duration, error) {
+func loginBlocked(db rowQuerier, email string) (time.Duration, error) {
 	var until string
 	err := db.QueryRow("SELECT COALESCE(blocked_until,'') FROM login_attempts WHERE account_hash=? AND blocked_until>CURRENT_TIMESTAMP", tokenHash(email)).Scan(&until)
 	if err == sql.ErrNoRows {
@@ -301,16 +306,27 @@ func loginBlocked(db *sql.DB, email string) (time.Duration, error) {
 	return max(time.Until(t), time.Second), nil
 }
 
-// recordLoginFailure counts a wrong password and locks the account when
-// there were too many. It returns the new lockout's length, or 0.
-func recordLoginFailure(db *sql.DB, email string) (time.Duration, error) {
+// startLoginAttempt counts a sign-in try before its password is checked, so
+// that tries sent at the same moment cannot share one place in the limit. A
+// correct password removes the count again. blocked is how long the account
+// is already locked (the password must not be checked then); lock is the new
+// lockout that begins if this last allowed try is wrong too.
+func startLoginAttempt(db *sql.DB, email string) (blocked, lock time.Duration, err error) {
 	hash := tokenHash(email)
+	tx, err := db.Begin() // takes the write lock at once (_txlock=immediate)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	if blocked, err = loginBlocked(tx, email); err != nil || blocked > 0 {
+		return blocked, 0, err
+	}
 	now := time.Now().UTC()
 	var failures, lockouts int
 	var updated string
-	err := db.QueryRow("SELECT failures,lockouts,updated_at FROM login_attempts WHERE account_hash=?", hash).Scan(&failures, &lockouts, &updated)
+	err = tx.QueryRow("SELECT failures,lockouts,updated_at FROM login_attempts WHERE account_hash=?", hash).Scan(&failures, &lockouts, &updated)
 	if err != nil && err != sql.ErrNoRows {
-		return 0, err
+		return 0, 0, err
 	}
 	if t, ok := parseUTC(updated); !ok || now.Sub(t) > loginFailureSpan {
 		failures = 0
@@ -320,23 +336,18 @@ func recordLoginFailure(db *sql.DB, email string) (time.Duration, error) {
 		lockouts = 0
 	}
 	failures++
-	var blocked interface{}
-	var lock time.Duration
+	var until interface{}
 	if failures >= loginFailureLimit {
 		lock = lockoutLength(lockouts)
-		blocked = now.Add(lock).Format("2006-01-02 15:04:05")
+		until = now.Add(lock).Format("2006-01-02 15:04:05")
 		failures, lockouts = 0, lockouts+1
 	}
-	_, err = db.Exec(`INSERT INTO login_attempts(account_hash,failures,lockouts,blocked_until,updated_at) VALUES(?,?,?,?,?)
+	if _, err = tx.Exec(`INSERT INTO login_attempts(account_hash,failures,lockouts,blocked_until,updated_at) VALUES(?,?,?,?,?)
 		ON CONFLICT(account_hash) DO UPDATE SET failures=excluded.failures,lockouts=excluded.lockouts,blocked_until=excluded.blocked_until,updated_at=excluded.updated_at`,
-		hash, failures, lockouts, blocked, now.Format("2006-01-02 15:04:05"))
-	if err != nil {
-		return 0, err
+		hash, failures, lockouts, until, now.Format("2006-01-02 15:04:05")); err != nil {
+		return 0, 0, err
 	}
-	if lock > 0 {
-		sendLockoutAlert(db, email, lock)
-	}
-	return lock, nil
+	return 0, lock, tx.Commit()
 }
 
 // lockMinutes rounds a lockout up to whole minutes for messages.

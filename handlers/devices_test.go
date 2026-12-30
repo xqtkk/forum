@@ -201,12 +201,9 @@ func TestLockoutsGrow(t *testing.T) {
 	defer db.Close()
 	for round, want := range []time.Duration{15 * time.Minute, 30 * time.Minute} {
 		for i := 0; i < loginFailureLimit; i++ {
-			lock, err := recordLoginFailure(db, "lock@example.test")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if (i == loginFailureLimit-1) != (lock > 0) {
-				t.Fatalf("round %d attempt %d: lock %v", round, i, lock)
+			w := submit(LoginHandler, "/login", url.Values{"email": {"lock@example.test"}, "password": {"Wrong!pass1"}}, nil)
+			if (i == loginFailureLimit-1) != (w.Code == 429) {
+				t.Fatalf("round %d attempt %d: answer %d", round, i, w.Code)
 			}
 		}
 		left, _ := loginBlocked(db, "lock@example.test")

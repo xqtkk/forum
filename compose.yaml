@@ -2,6 +2,8 @@ services:
   forum:
     build: .
     restart: unless-stopped
+    # Time to finish open requests and an email that is being sent.
+    stop_grace_period: 40s
     environment:
       FORUM_ENV: production
       FORUM_HTTP: "1"

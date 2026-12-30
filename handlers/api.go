@@ -373,12 +373,11 @@ func apiCreateComment(w http.ResponseWriter, r *http.Request, db *sql.DB, c apiC
 		apiError(w, 422, err.Error())
 		return
 	}
-	if err = database.AddCommentWithSticker(db, postID, c.ID, max(in.ParentID, 0), in.Content, in.Sticker); err != nil {
+	id, err := database.AddCommentWithSticker(db, postID, c.ID, max(in.ParentID, 0), in.Content, in.Sticker)
+	if err != nil {
 		apiError(w, 422, err.Error())
 		return
 	}
-	var id int
-	_ = db.QueryRow("SELECT MAX(id) FROM comments WHERE post_id=? AND user_id=?", postID, c.ID).Scan(&id)
 	apiJSON(w, http.StatusCreated, map[string]interface{}{"id": id, "url": baseURL() + "/post?id=" + strconv.Itoa(postID) + "&comment=" + strconv.Itoa(id) + "#comment-" + strconv.Itoa(id)})
 }
 

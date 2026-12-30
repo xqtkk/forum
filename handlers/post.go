@@ -280,7 +280,7 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 		if parent < 0 {
 			parent = 0
 		}
-		err := database.AddCommentWithSticker(db, postID, userID, parent, commentText, sticker)
+		_, err := database.AddCommentWithSticker(db, postID, userID, parent, commentText, sticker)
 		if err != nil {
 			ErrorHandler(w, "Unable to add comment: "+err.Error(), http.StatusUnprocessableEntity)
 			return err

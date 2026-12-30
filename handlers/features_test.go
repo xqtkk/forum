@@ -142,7 +142,7 @@ func TestPasswordResetSingleUseRevokesSessionsAndLock(t *testing.T) {
 	db, _ := database.OpenDB()
 	defer db.Close()
 	for i := 0; i < 5; i++ {
-		if _, err := recordLoginFailure(db, "reset@example.test"); err != nil {
+		if _, _, err := startLoginAttempt(db, "reset@example.test"); err != nil {
 			t.Fatal(err)
 		}
 	}

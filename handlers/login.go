@@ -38,7 +38,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	blocked, err := loginBlocked(db, email)
+	blocked, lock, err := startLoginAttempt(db, email)
 	if err != nil {
 		ErrorHandler(w, "Unable to check sign-in limits", 500)
 		return
@@ -53,17 +53,17 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil || database.ComparePassword(user.PasswordHash, password) != nil {
-		lock, err := recordLoginFailure(db, email)
-		if err != nil {
-			ErrorHandler(w, "Unable to record sign-in attempt", 500)
-			return
-		}
 		if lock > 0 {
+			sendLockoutAlert(db, email, lock)
 			tooManyAttempts(w, email, lock)
 			return
 		}
 		data.Check = "Invalid email or password. For a social account, use its provider button."
 		renderAuth(w, "login.html", 401, data)
+		return
+	}
+	if _, err = db.Exec("DELETE FROM login_attempts WHERE account_hash=?", tokenHash(email)); err != nil {
+		ErrorHandler(w, "Database error", 500)
 		return
 	}
 	if os.Getenv("REQUIRE_EMAIL_VERIFICATION") == "1" {
@@ -76,10 +76,6 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 			renderAuth(w, "login.html", 403, authForm{Email: email, Check: "Verify your email before signing in. Use the link sent when you registered, or request a password reset to verify and recover your account."})
 			return
 		}
-	}
-	if _, err = db.Exec("DELETE FROM login_attempts WHERE account_hash=?", tokenHash(email)); err != nil {
-		ErrorHandler(w, "Database error", 500)
-		return
 	}
 	beginSignIn(w, r, db, user.ID)
 }

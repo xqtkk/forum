@@ -222,6 +222,7 @@ func NotifyNewPost(db execer, postID int) error {
 		FROM posts p JOIN subscriptions s ON (s.kind='user' AND s.target_id=p.author_id)
 			OR (s.kind='category' AND s.target_id IN (SELECT category_id FROM post_categories WHERE post_id=p.id))
 		WHERE p.id=? AND p.status='published' AND s.user_id<>p.author_id
+			AND s.user_id NOT IN (SELECT blocker_id FROM user_blocks WHERE blocked_id=p.author_id)
 		GROUP BY s.user_id`, postID)
 	return err
 }
@@ -231,8 +232,8 @@ func NotifyNewPost(db execer, postID int) error {
 func NotifyFollowersOfComment(db execer, postID, commentID, writerID int, alreadyTold []int, content string) error {
 	query := `INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content)
 		SELECT user_id,'New comment on a post you follow',?,?,? FROM subscriptions
-		WHERE kind='post' AND target_id=? AND user_id<>?`
-	args := []interface{}{postID, commentID, content, postID, writerID}
+		WHERE kind='post' AND target_id=? AND user_id<>? AND user_id NOT IN (SELECT blocker_id FROM user_blocks WHERE blocked_id=?)`
+	args := []interface{}{postID, commentID, content, postID, writerID, writerID}
 	for _, id := range alreadyTold {
 		query += " AND user_id<>?"
 		args = append(args, id)

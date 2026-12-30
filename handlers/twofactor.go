@@ -219,20 +219,30 @@ func LoginTwoFactorHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Invalid form", http.StatusBadRequest)
 		return
 	}
+	// The try is counted before the code is checked, so that tries sent at the
+	// same moment cannot get past the limit.
+	err = db.QueryRow("UPDATE login_challenges SET attempts=attempts+1 WHERE token_hash=? AND attempts<? RETURNING attempts", tokenHash(cookie.Value), challengeAttempts).Scan(&attempts)
+	if err == sql.ErrNoRows {
+		clearChallenge(w, r)
+		renderAuth(w, "login.html", http.StatusUnauthorized, authForm{Check: "Too many wrong codes. Enter your password again."})
+		return
+	}
+	if err != nil {
+		ErrorHandler(w, "Unable to check the code", http.StatusInternalServerError)
+		return
+	}
 	ok, err := verifySecondFactor(db, userID, r.FormValue("code"))
 	if err != nil {
 		ErrorHandler(w, "Unable to check the code", http.StatusInternalServerError)
 		return
 	}
 	if !ok {
-		attempts++
 		if attempts >= challengeAttempts {
 			_, _ = db.Exec("DELETE FROM login_challenges WHERE token_hash=?", tokenHash(cookie.Value))
 			clearChallenge(w, r)
 			renderAuth(w, "login.html", http.StatusUnauthorized, authForm{Check: "Too many wrong codes. Enter your password again."})
 			return
 		}
-		_, _ = db.Exec("UPDATE login_challenges SET attempts=? WHERE token_hash=?", attempts, tokenHash(cookie.Value))
 		renderAuth(w, "login_2fa.html", http.StatusUnauthorized, authForm{Check: fmt.Sprintf("That code is not right. %d tries left.", challengeAttempts-attempts)})
 		return
 	}
