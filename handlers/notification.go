@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"forum/database"
 	"log"
 	"net/http"
 	"strconv"
@@ -66,7 +67,7 @@ func NotificationsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := db.Query(`
-	SELECT n.id, n.notification_type, CAST(n.created_at AS TEXT), p.id AS post_id, COALESCE(c.content,n.comment_content) AS comment_content, n.is_read, c.id
+	SELECT n.id, n.notification_type, CAST(n.created_at AS TEXT), p.id AS post_id, COALESCE(NULLIF(c.content,''),n.comment_content) AS comment_content, n.is_read, c.id
 	FROM notifications n
 	LEFT JOIN posts p ON n.post_id = p.id
 	LEFT JOIN comments c ON n.comment_id = c.id
@@ -86,6 +87,7 @@ func NotificationsHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Unable to read notifications", http.StatusInternalServerError)
 			return
 		}
+		stickerText(langOf(w), n.CommentContent)
 		if n.IsRead {
 			read++
 		} else {
@@ -143,4 +145,11 @@ func handleNotificationActions(w http.ResponseWriter, r *http.Request, db *sql.D
 // ReadNotificationsHandler keeps the old archive address working.
 func ReadNotificationsHandler(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/notifications?tab=archive", http.StatusMovedPermanently)
+}
+
+// stickerText shows "[sticker]" in the reader's language.
+func stickerText(lang string, text *string) {
+	if text != nil && *text == database.StickerText {
+		*text = translate(lang, database.StickerText)
+	}
 }

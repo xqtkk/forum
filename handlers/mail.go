@@ -3,6 +3,7 @@ package handlers
 import (
 	"crypto/tls"
 	"fmt"
+	"mime"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -28,7 +29,7 @@ func deliverMail(to, subject, body string) error {
 	if strings.ContainsAny(to+from+subject, "\r\n") {
 		return fmt.Errorf("invalid mail header")
 	}
-	message := "From: " + sender.String() + "\r\nTo: " + recipient.String() + "\r\nSubject: " + subject + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + strings.ReplaceAll(body, "\n", "\r\n")
+	message := "From: " + sender.String() + "\r\nTo: " + recipient.String() + "\r\nSubject: " + mime.BEncoding.Encode("utf-8", subject) + "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + strings.ReplaceAll(body, "\n", "\r\n")
 	host := os.Getenv("SMTP_HOST")
 	if host == "" {
 		if os.Getenv("FORUM_DEV_MAIL") != "1" {
@@ -87,4 +88,9 @@ func deliverMail(to, subject, body string) error {
 		return err
 	}
 	return client.Quit()
+}
+
+// mailConfigured reports whether the forum can send email at all.
+func mailConfigured() bool {
+	return os.Getenv("SMTP_HOST") != "" || os.Getenv("FORUM_DEV_MAIL") == "1"
 }

@@ -36,7 +36,7 @@ func CreatePostWithStatus(db *sql.DB, title, content string, authorID int, categ
 	if err := ValidatePost(title, content); err != nil {
 		return 0, err
 	}
-	if status != StatusPublished && status != StatusPending {
+	if status != StatusPublished && status != StatusPending && status != StatusScheduled {
 		return 0, fmt.Errorf("invalid post status")
 	}
 	tx, err := db.Begin()

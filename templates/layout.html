@@ -5,7 +5,7 @@
  {{if .Username}}<a href="/my-posts">{{t "My posts"}}</a><a href="/liked-posts">{{t "Liked"}}</a><a href="/bookmarks">{{t "Bookmarks"}}</a>
  {{if or .Moder .Moders .Admin}}{{else}}{{if and .Stat (not .Banned)}}<a href="/gomoder">{{t "Become a moderator"}}</a>{{end}}{{end}}
  {{if or .Moder .Moders .Admin}}<a href="/moderation">{{t "Moderation"}}</a>{{end}}
- {{if .Admin}}<details class="nav-more"><summary>{{t "Admin panel"}}</summary><div class="nav-more-menu"><a href="/reports">{{t "Reports"}}</a><a href="/requests">{{t "Requests"}}</a><a href="/categories">{{t "Categories"}}</a><a href="/users">{{t "Users"}}</a><a href="/audit">{{t "Log"}}</a><a href="/stats">{{t "Stats"}}</a></div></details>{{end}}
+ {{if .Admin}}<details class="nav-more"><summary>{{t "Admin panel"}}</summary><div class="nav-more-menu"><a href="/reports">{{t "Reports"}}</a><a href="/requests">{{t "Requests"}}</a><a href="/categories">{{t "Categories"}}</a><a href="/users">{{t "Users"}}</a><a href="/banned-words">{{t "Banned words"}}</a><a href="/stickers">{{t "Stickers"}}</a><a href="/audit">{{t "Log"}}</a><a href="/stats">{{t "Stats"}}</a></div></details>{{end}}
  </nav><div class="header-actions">
  <a class="lang-switch" href="/lang?set={{if eq lang "ru"}}en{{else}}ru{{end}}" hreflang="{{if eq lang "ru"}}en{{else}}ru{{end}}" title="{{if eq lang "ru"}}Switch to English{{else}}Переключить на русский{{end}}">{{if eq lang "ru"}}EN{{else}}RU{{end}}</a><button type="button" class="theme-toggle" data-theme-toggle aria-label="{{t "Switch theme"}}"><span class="icon icon-moon theme-icon-dark" aria-hidden="true"></span><span class="icon icon-sun theme-icon-light" aria-hidden="true"></span></button>
  {{if not .Banned}}<a href="/create-post" class="button primary small">{{t "+ New post"}}</a>{{end}}
@@ -20,3 +20,5 @@
 {{define "site-footer"}}<footer class="site-footer"><a href="/">forum /</a><span>{{t "A place for good conversations."}}</span></footer>{{end}}
 
 {{define "pagination"}}{{if or .PreviousURL .NextURL}}<nav class="pagination" aria-label="{{t "Pagination"}}">{{if .PreviousURL}}<a class="button quiet small" href="{{.PreviousURL}}">{{t "← Previous"}}</a>{{end}}<span>{{t "Page"}} {{.Page}} {{t "of"}} {{.TotalPages}}</span>{{if .NextURL}}<a class="button quiet small" href="{{.NextURL}}">{{t "Next →"}}</a>{{end}}</nav>{{end}}{{end}}
+
+{{define "search-tabs"}}<nav class="search-tabs" aria-label="{{t "Search in"}}">{{range .}}<a href="{{.URL}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{t .Label}}</a>{{end}}</nav>{{end}}

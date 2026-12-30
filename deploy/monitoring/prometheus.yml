@@ -1,0 +1,12 @@
+# Prometheus for the forum (started by: docker compose --profile monitoring up -d).
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+scrape_configs:
+  - job_name: forum
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/metrics_token
+    static_configs:
+      - targets: ["forum:4000"]

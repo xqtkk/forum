@@ -18,6 +18,8 @@ type FeedQuery struct {
 	CategoryID *int
 	Search     string // matched against title and content, case-insensitively
 	Sort       string // SortNew (default), SortTop or SortDiscussed
+	ViewerID   int    // posts by members the viewer blocked are left out
+	NewSince   string // posts newer than this (UTC) are marked new; "" marks none
 	Limit      int    // 0 means no limit
 	Offset     int
 }
@@ -48,6 +50,10 @@ func likePattern(text string) string {
 func (q FeedQuery) where() (string, []interface{}) {
 	conditions := []string{"p.status='published'"}
 	var args []interface{}
+	if q.ViewerID > 0 {
+		conditions = append(conditions, "p.author_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id=?)")
+		args = append(args, q.ViewerID)
+	}
 	if q.CategoryID != nil {
 		conditions = append(conditions, "(EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id AND pc.category_id=?) OR (NOT EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id) AND p.category_id=?))")
 		args = append(args, *q.CategoryID, *q.CategoryID)
@@ -76,8 +82,13 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 		(SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id),
 		p.updated_at IS NOT NULL, p.status, CAST(p.created_at AS TEXT), COALESCE(u.role,''),
 		p.pinned, p.locked, COALESCE((SELECT CASE WHEN thumb_path<>'' THEN thumb_path ELSE path END FROM post_images i WHERE i.post_id=p.id ORDER BY position LIMIT 1),''),
-		EXISTS(SELECT 1 FROM poll_options o WHERE o.post_id=p.id)
+		EXISTS(SELECT 1 FROM poll_options o WHERE o.post_id=p.id),
+		p.solved_comment_id IS NOT NULL, p.views,
+		COALESCE((SELECT COUNT(*) FROM comments cm JOIN post_visits pv ON pv.post_id=cm.post_id AND pv.user_id=?
+			WHERE cm.post_id=p.id AND cm.user_id<>? AND cm.created_at>pv.seen_at),0),
+		(?<>'' AND p.author_id<>? AND p.created_at>?)
 		FROM posts p LEFT JOIN users u ON p.author_id=u.id` + where
+	args = append([]interface{}{q.ViewerID, q.ViewerID, q.NewSince, q.ViewerID, q.NewSince}, args...)
 	// Pinned discussions stay on top in every order.
 	match := q.match()
 	switch NormalizeSort(q.Sort) {
@@ -109,7 +120,7 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 	var posts []Post
 	for rows.Next() {
 		var p Post
-		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole, &p.Pinned, &p.Locked, &p.ThumbPath, &p.HasPoll); err != nil {
+		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole, &p.Pinned, &p.Locked, &p.ThumbPath, &p.HasPoll, &p.Solved, &p.Views, &p.NewComments, &p.IsNew); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)

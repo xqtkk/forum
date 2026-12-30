@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{t "Create Post"}}</title>
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=11"><script src="/static/theme.js?v=11"></script><script src="/static/app.js?v=11" defer></script></head>
 <body class="page-create-post">
     {{template "site-header" .}}
     <main>
@@ -26,6 +26,10 @@
                 <label for="image" class="form-label">{{t "Images"}} <span class="muted">{{t "(up to 4, 20 MB each)"}}</span></label>
                 <input type="file" id="image" data-image-input name="image" class="form-input" accept="image/png,image/jpeg,image/gif" multiple>
                 <div class="image-preview" data-image-preview hidden><img data-preview-image alt="{{t "Selected image preview"}}"><p data-preview-name></p><button type="button" data-clear-image>{{t "Remove selected image"}}</button></div><p class="field-hint" data-image-error role="status"></p>
+                <details class="poll-editor schedule-editor"><summary><span class="icon icon-history" aria-hidden="true"></span>{{t "Publish later"}}</summary>
+                <label for="publish_at" class="form-label">{{t "Date and time (your time zone)"}}</label>
+                <input type="datetime-local" id="publish_at" name="publish_at" class="form-input"><input type="hidden" name="tz_offset" data-tz-offset>
+                <p class="field-hint">{{t "Leave empty to publish now. Until then only you and the moderators see the post."}}</p></details>
                 <details class="poll-editor"><summary><span class="icon icon-poll" aria-hidden="true"></span>{{t "Add a poll"}}</summary>
                 <label for="poll" class="form-label">{{t "Answers, one per line"}}</label>
                 <textarea id="poll" name="poll" rows="4" maxlength="1200" placeholder="{{t "Yes\nNo\nNot sure yet"}}" data-draft="new-post-poll"></textarea>

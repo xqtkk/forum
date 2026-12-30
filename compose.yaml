@@ -27,6 +27,19 @@ services:
       BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
       BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
       BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-forum/}
+      # Encrypted daily copies in Google Drive (optional; forum-manage -gdrive-setup).
+      GDRIVE_CLIENT_ID: ${GDRIVE_CLIENT_ID:-}
+      GDRIVE_CLIENT_SECRET: ${GDRIVE_CLIENT_SECRET:-}
+      GDRIVE_REFRESH_TOKEN: ${GDRIVE_REFRESH_TOKEN:-}
+      GDRIVE_KEEP_DAYS: ${GDRIVE_KEEP_DAYS:-30}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      # Address for vulnerability reports in /.well-known/security.txt.
+      SECURITY_CONTACT: ${SECURITY_CONTACT:-}
+      # Telegram notifications (optional): a bot made with @BotFather.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      # Prometheus metrics at /metrics (optional): the bearer token it sends.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     volumes:
       - forum-data:/data
       - forum-uploads:/app/uploads
@@ -56,6 +69,39 @@ services:
     networks:
       forum-net:
         ipv4_address: 172.31.50.2
+  # Monitoring (optional): docker compose --profile monitoring up -d
+  # Grafana listens on the server itself only: open it through an SSH tunnel
+  # (ssh -L 3000:127.0.0.1:3000 ubuntu@server), see OPERATIONS_RU.md.
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d"]
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/metrics_token:/etc/prometheus/metrics_token:ro
+      - prometheus-data:/prometheus
+    networks:
+      forum-net:
+        ipv4_address: 172.31.50.4
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      forum-net:
+        ipv4_address: 172.31.50.5
 networks:
   forum-net:
     ipam:
@@ -66,3 +112,5 @@ volumes:
   forum-uploads:
   caddy-data:
   caddy-config:
+  prometheus-data:
+  grafana-data:

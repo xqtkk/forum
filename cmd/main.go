@@ -30,6 +30,9 @@ var clientLimits = struct {
 }{entries: make(map[string]clientLimit)}
 
 func main() {
+	if err := serverconfig.LoadEnvFile("forum.env"); err != nil {
+		log.Fatalf("forum.env: %v", err)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}
@@ -72,9 +75,13 @@ func healthcheck() int {
 }
 func newMux() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle("/static/", noCacheAssets(http.StripPrefix("/static/", http.FileServer(http.Dir("./static")))))
-	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
+	mux.Handle("/static/", handlers.StaticCache(http.StripPrefix("/static/", http.FileServer(http.Dir("./static")))))
+	mux.Handle("/uploads/", handlers.StaticCache(http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads")))))
+	mux.HandleFunc("/robots.txt", handlers.RobotsHandler)
+	mux.HandleFunc("/sitemap.xml", handlers.SitemapHandler)
+	mux.HandleFunc("/.well-known/security.txt", handlers.SecurityTxtHandler)
 	mux.HandleFunc("/healthz", handlers.HealthHandler)
+	mux.HandleFunc("/metrics", handlers.MetricsHandler)
 	mux.HandleFunc("/rss.xml", handlers.RSSHandler)
 	// The app manifest and the service worker live at the site root, so the
 	// service worker may handle every page of the forum.
@@ -102,7 +109,7 @@ func newMux() *http.ServeMux {
 		"/account/connect": handlers.ConnectOAuthHandler, "/account/email": handlers.RequestVerificationHandler, "/forgot-password": handlers.ForgotPasswordHandler, "/reset-password": handlers.ResetPasswordHandler, "/verify-email": handlers.VerifyEmailHandler,
 		"/settings": handlers.SettingsHandler, "/follow": handlers.FollowHandler, "/post-history": handlers.PostHistoryHandler, "/account/password": handlers.ChangePasswordHandler, "/account/change-email": handlers.ChangeEmailHandler, "/confirm-email": handlers.ConfirmEmailHandler, "/account/delete": handlers.DeleteAccountHandler,
 		"/audit": handlers.AuditHandler, "/stats": handlers.StatsHandler, "/preview": handlers.PreviewHandler, "/notifications/stream": handlers.NotificationStreamHandler,
-		"/messages": handlers.MessagesHandler, "/lang": handlers.LangHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
+		"/messages": handlers.MessagesHandler, "/lang": handlers.LangHandler, "/block": handlers.BlockHandler, "/search": handlers.SearchHandler, "/account/notifications": handlers.NotificationSettingsHandler, "/account/export": handlers.ExportHandler, "/account/sessions": handlers.SessionsHandler, "/account/telegram": handlers.TelegramHandler, "/account/api-tokens": handlers.APITokensHandler, "/account/passkeys": handlers.PasskeysHandler, "/passkeys/register/begin": handlers.PasskeyRegisterBeginHandler, "/passkeys/register/finish": handlers.PasskeyRegisterFinishHandler, "/passkeys/login/begin": handlers.PasskeyLoginBeginHandler, "/passkeys/login/finish": handlers.PasskeyLoginFinishHandler, "/api/v1/": handlers.APIHandler, "/banned-words": handlers.BannedWordsHandler, "/stickers": handlers.StickersHandler, "/login/2fa": handlers.LoginTwoFactorHandler, "/account/2fa": handlers.TwoFactorHandler,
 	}
 	if handlers.DevMode() {
 		handlers.DevRoutes(mux)
@@ -141,13 +148,15 @@ func run(ctx context.Context) error {
 	if err = serverconfig.DailyBackup(db); err != nil {
 		return err
 	}
+	go handlers.RunBackground(ctx, db)
+	go handlers.RunTelegram(ctx, db)
 	go func() {
 		if err := serverconfig.OffsiteBackup(ctx); err != nil {
 			log.Printf("off-site backup failed, retrying in an hour: %v", err)
 		}
 	}()
 	app := &handlers.App{DB: db}
-	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.DevInject(app.Handler(handlers.Localize(handlers.ProtectRequests(newMux()))))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
+	server := &http.Server{Addr: addr, Handler: handlers.RequestLog(handlers.Metrics(handlers.Compress(handlers.DevInject(app.Handler(handlers.Localize(handlers.ProtectRequests(newMux()))))))), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, TLSConfig: tlsConfig}
 	errorsCh := make(chan error, 1)
 	go func() {
 		log.Printf("Forum listening on %s", os.Getenv("PUBLIC_BASE_URL"))
@@ -212,13 +221,6 @@ func RateLimitMiddleware(next http.Handler) http.Handler {
 			handlers.ErrorHandler(w, "Too many requests. Please wait a moment.", 429)
 			return
 		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func noCacheAssets(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
 		next.ServeHTTP(w, r)
 	})
 }

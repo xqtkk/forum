@@ -142,7 +142,7 @@ func TestPasswordResetSingleUseRevokesSessionsAndLock(t *testing.T) {
 	db, _ := database.OpenDB()
 	defer db.Close()
 	for i := 0; i < 5; i++ {
-		if err := recordLoginFailure(db, "reset@example.test"); err != nil {
+		if _, err := recordLoginFailure(db, "reset@example.test"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -158,7 +158,7 @@ func TestPasswordResetSingleUseRevokesSessionsAndLock(t *testing.T) {
 	if _, valid := lookupSession(cookie.Value); valid {
 		t.Fatal("reset did not revoke existing sessions")
 	}
-	if blocked, err := loginBlocked(db, "reset@example.test"); err != nil || blocked {
+	if blocked, err := loginBlocked(db, "reset@example.test"); err != nil || blocked > 0 {
 		t.Fatal("reset did not clear login lock")
 	}
 	w = submit(ResetPasswordHandler, "/reset-password", values, nil)
@@ -292,7 +292,8 @@ func TestProductionEmailVerificationAndPerAccountLimit(t *testing.T) {
 	db.Exec("UPDATE users SET email_verified=1 WHERE id=?", owner)
 	for i := 0; i < 5; i++ {
 		w = submit(LoginHandler, "/login", url.Values{"email": {"unverified@example.test"}, "password": {"Wrongpass!"}}, nil)
-		if w.Code != 401 {
+		// The fifth wrong password locks the account at once.
+		if want := map[bool]int{true: 429, false: 401}[i == 4]; w.Code != want {
 			t.Fatalf("attempt %d: %d", i, w.Code)
 		}
 	}

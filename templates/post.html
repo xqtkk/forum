@@ -8,15 +8,16 @@
     <meta property="og:type" content="article"><meta property="og:site_name" content="Forum">
     <meta property="og:title" content="{{.Post.Title}}"><meta property="og:description" content="{{.Excerpt}}">
     <meta property="og:url" content="{{.BaseURL}}/post?id={{.Post.ID}}">{{if .Post.ImagePath}}<meta property="og:image" content="{{.BaseURL}}/{{.Post.ImagePath}}"><meta name="twitter:card" content="summary_large_image">{{else}}<meta name="twitter:card" content="summary">{{end}}
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=11"><script src="/static/theme.js?v=11"></script><script src="/static/app.js?v=11" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
         <section class="post-container">
-            {{if .Post.Pending}}<div class="pending-banner" role="status"><span><strong>{{t "Awaiting moderator approval."}}</strong> {{t "Only you and the moderators can see this post until it is approved."}}</span>{{if .Moder}}<div class="pending-actions"><form method="post" action="/moderation?action=approve&id={{.Post.ID}}&from=post"><button type="submit" class="primary small">{{t "Approve"}}</button></form><form method="post" action="/moderation?action=reject&id={{.Post.ID}}" data-confirm="{{t "Reject and delete this post? The author will be notified."}}"><button type="submit" class="delete-button small">{{t "Reject"}}</button></form></div>{{end}}</div>{{end}}
+            {{if .Post.Scheduled}}<div class="pending-banner scheduled-banner" role="status"><span><strong>{{t "Scheduled."}}</strong> {{t "It will be published"}} <time class="local-time" datetime="{{.Post.PublishAt}}">{{until .Post.PublishAt}}</time>. {{t "Until then only you and the moderators can see it."}}</span></div>
+            {{else if .Post.Pending}}<div class="pending-banner" role="status"><span><strong>{{t "Awaiting moderator approval."}}</strong> {{t "Only you and the moderators can see this post until it is approved."}}</span>{{if .Moder}}<div class="pending-actions"><form method="post" action="/moderation?action=approve&id={{.Post.ID}}&from=post"><button type="submit" class="primary small">{{t "Approve"}}</button></form><form method="post" action="/moderation?action=reject&id={{.Post.ID}}" data-confirm="{{t "Reject and delete this post? The author will be notified."}}"><button type="submit" class="delete-button small">{{t "Reject"}}</button></form></div>{{end}}</div>{{end}}
             {{if or .Post.Pinned .Post.Locked}}<p class="post-flags">{{if .Post.Pinned}}<span class="flag-badge"><span class="icon icon-pin" aria-hidden="true"></span>{{t "Pinned"}}</span>{{end}}{{if .Post.Locked}}<span class="flag-badge flag-locked"><span class="icon icon-lock" aria-hidden="true"></span>{{t "Closed to new comments"}}</span>{{end}}</p>{{end}}
             <h1 class="post-title">{{.Post.Title}}</h1>
-            <p class="post-content">{{.Post.ContentHTML}}</p>
+            <div class="post-content">{{.Post.ContentHTML}}</div>
             {{with .Post.Poll}}<section class="poll" aria-label="{{t "Poll"}}">
               <p class="poll-title"><span class="icon icon-poll" aria-hidden="true"></span>{{t "Poll ·"}} {{tn .Total "vote"}}</p>
               {{if and $.LoggedIn (not $.Banned) (not $.Post.Locked) (not $.Post.Pending)}}<form method="post" action="/post?action=vote&id={{$.Post.ID}}" class="poll-form">{{end}}
@@ -32,7 +33,7 @@
             <img src="/{{.Post.ImagePath}}" alt="{{t "Post Image"}}" class="post-image">
             {{end}}      
             <p class="post-meta">{{t "Category:"}} <span class="post-category">{{.Post.Category}}</span></p>
-            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>{{t "Posted by:"}} <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{template "rolebadge" .Post.AuthorRole}}{{template "reputation" .Post.AuthorReputation}}<span class="meta-sep">·</span>{{when .Post.CreatedAt}}{{if .Post.Edited}}{{if .Post.Revisions}}<a class="edited-mark" href="/post-history?id={{.Post.ID}}" title="{{t "See earlier versions"}}"><span class="icon icon-history" aria-hidden="true"></span>{{t "edited · history"}}</a>{{else}}<span class="edited-mark" title="{{t "This post was edited"}}">{{t "edited"}}</span>{{end}}{{end}}</p>
+            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>{{t "Posted by:"}} <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{template "rolebadge" .Post.AuthorRole}}{{template "reputation" .Post.AuthorReputation}}<span class="meta-sep">·</span>{{when .Post.CreatedAt}}{{if .Post.Views}}<span class="meta-sep">·</span><span class="views-count" title="{{t "Views"}}"><span class="icon icon-eye" aria-hidden="true"></span> {{tn .Post.Views "view"}}</span>{{end}}{{if .Post.Edited}}{{if .Post.Revisions}}<a class="edited-mark" href="/post-history?id={{.Post.ID}}" title="{{t "See earlier versions"}}"><span class="icon icon-history" aria-hidden="true"></span>{{t "edited · history"}}</a>{{else}}<span class="edited-mark" title="{{t "This post was edited"}}">{{t "edited"}}</span>{{end}}{{end}}</p>
             {{if .LoggedIn}}
             <div class="post-actions">
                 <div class="actions-left" data-reactions>
@@ -83,6 +84,7 @@
 
         <!-- Comments Section -->
         <section class="comments-section" id="comments">
+            {{if .Post.SolvedCommentID}}<p class="solved-banner"><span class="icon icon-check" aria-hidden="true"></span>{{t "Solved."}} <a href="#comment-{{.Post.SolvedCommentID}}">{{t "Go to the answer"}}</a></p>{{end}}
             <div class="comments-heading"><h2>{{t "Comments"}}{{if .CommentTotal}} · {{.CommentTotal}}{{end}}</h2>{{if and .CommentTotal (gt .CommentTotal 1)}}<nav class="comment-sort" aria-label="{{t "Sort comments"}}">{{range $o := (list "old" "new" "top")}}<a href="/post?id={{$.Post.ID}}&csort={{$o}}#comments" {{if eq $.CommentSort $o}}aria-current="true"{{end}}>{{if eq $o "old"}}{{t "Oldest"}}{{else if eq $o "new"}}{{t "Newest"}}{{else}}{{t "Top"}}{{end}}</a>{{end}}</nav>{{end}}</div>
             {{if .Post.Comments}}
             <ul class="comments-list">
@@ -103,24 +105,27 @@
             {{else if .LoggedIn}}
             <form method="post" action="/post?action=comment&id={{.Post.ID}}" class="comment-form">
                 <label for="comment-content" class="form-label">{{t "Your comment"}}</label><textarea id="comment-content" name="content" maxlength="5000" placeholder="{{t "Add a comment..."}}" required data-preview data-draft="comment-{{.Post.ID}}"></textarea>
-                <button type="submit" class="comment-button">{{t "Post Comment"}}</button>
+                {{template "sticker-field"}}
+                <div class="editor-actions">{{template "sticker-button"}}<button type="submit" class="comment-button">{{t "Post Comment"}}</button></div>
             </form>
             {{else}}
             <p>{{t "You must be logged in to post a comment."}} <a href="/login">{{t "Login"}}</a> {{t "or"}} <a href="/register">{{t "Register"}}</a>.</p>
             {{end}}
         </section>
     </main>
+{{if .StickerPacks}}<template id="sticker-picker"><div class="sticker-picker" role="dialog" aria-label="{{t "Stickers"}}"><div class="sticker-tabs" role="tablist">{{range $i, $p := .StickerPacks}}<button type="button" role="tab" class="sticker-tab" data-sticker-tab="{{$i}}" aria-selected="{{if eq $i 0}}true{{else}}false{{end}}">{{if eq $p.ID 0}}{{t $p.Name}}{{else}}{{$p.Name}}{{end}}</button>{{end}}</div>{{range $i, $p := .StickerPacks}}<div class="sticker-grid" data-sticker-pack="{{$i}}"{{if ne $i 0}} hidden{{end}}>{{range $p.Stickers}}<button type="button" class="sticker-choice" data-sticker="{{.Key}}" data-src="{{.URL}}" title="{{t .Label}}" aria-label="{{t .Label}}"><img src="{{.URL}}" alt="" loading="lazy" width="64" height="64"></button>{{else}}<p class="muted">{{t "No stickers in this pack yet."}}</p>{{end}}</div>{{end}}<p class="field-hint">{{t "Tap a sticker to send it, or write a message first to add it below the text."}}</p></div></template>{{end}}
 {{template "site-footer" .}}</body>
 </html>
 
 {{define "reputation"}}{{if .}}<span class="reputation{{if lt . 0}} reputation-negative{{end}}" title="{{t "Reputation: likes minus dislikes on all their posts and comments"}}"><span class="icon icon-star" aria-hidden="true"></span>{{.}}</span>{{end}}{{end}}
 {{define "comment"}}{{$c := .C}}{{$root := .Root}}
-<li class="comment-item{{if .IsReply}} comment-reply{{end}}" id="comment-{{$c.ID}}">
-    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{template "rolebadge" $c.AuthorRole}}{{template "reputation" $c.AuthorReputation}}{{if eq $c.UserID $root.Post.AuthorID}}<span class="badge badge-author" title="{{t "Wrote this post"}}">{{t "Author"}}</span>{{end}}<span class="meta-sep">·</span>{{when $c.CreatedAt}}{{if $c.Edited}}<span class="edited-mark" title="{{t "This comment was edited"}}">{{t "edited"}}</span>{{end}}</p>
+<li class="comment-item{{if .IsReply}} comment-reply{{end}}{{if eq $c.ID $root.Post.SolvedCommentID}} comment-answer{{end}}{{if $c.New}} comment-new{{end}}" id="comment-{{$c.ID}}">
+    <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{template "rolebadge" $c.AuthorRole}}{{template "reputation" $c.AuthorReputation}}{{if eq $c.ID $root.Post.SolvedCommentID}}<span class="answer-badge"><span class="icon icon-check" aria-hidden="true"></span>{{t "Answer"}}</span>{{end}}{{if $c.New}}<span class="new-pill comment-new-badge">{{t "new"}}</span>{{end}}{{if eq $c.UserID $root.Post.AuthorID}}<span class="badge badge-author" title="{{t "Wrote this post"}}">{{t "Author"}}</span>{{end}}<span class="meta-sep">·</span>{{when $c.CreatedAt}}{{if $c.Edited}}<span class="edited-mark" title="{{t "This comment was edited"}}">{{t "edited"}}</span>{{end}}</p>
     {{if $c.QuoteID}}<a class="reply-quote" href="#comment-{{$c.QuoteID}}"><span class="icon icon-reply" aria-hidden="true"></span><span class="reply-quote-author">{{$c.QuoteAuthor}}</span><span class="reply-quote-text">{{$c.QuoteText}}</span></a>{{end}}
-    <p class="comment-content">{{ $c.ContentHTML }}</p>
+    {{if $c.Hidden}}<details class="hidden-comment"><summary>{{t "Hidden: you blocked this member. Show anyway"}}</summary>{{template "comment-body" $c}}</details>{{else}}{{template "comment-body" $c}}{{end}}
     {{if $root.LoggedIn}}
     <div class="comment-actions" data-reactions>
+        {{if and (or $root.Creator $root.Moder) (not $root.Post.Pending)}}{{if eq $c.ID $root.Post.SolvedCommentID}}<form method="post" action="/post?id={{$root.Post.ID}}&action=unanswer"><button type="submit" class="answer-button" title="{{t "This is no longer the answer"}}">{{t "Not the answer"}}</button></form>{{else}}<form method="post" action="/post?id={{$root.Post.ID}}&action=answer"><input type="hidden" name="comment" value="{{$c.ID}}"><button type="submit" class="answer-button" title="{{t "Mark this comment as the answer to the question"}}"><span class="icon icon-check" aria-hidden="true"></span>{{t "Answer"}}</button></form>{{end}}{{end}}
         <form method="post" action="/comment?id={{$c.ID}}&action=like">
             <button type="submit" class="like-button" aria-pressed="{{eq $c.Reaction "like"}}" aria-label="{{t "Like"}}" title="{{t "Like"}}"><span class="icon icon-like" aria-hidden="true"></span><span data-reaction-count>{{ $c.LikeCount }}</span></button>
         </form>
@@ -131,13 +136,14 @@
         <form method="post" action="/post?action=comment&id={{$root.Post.ID}}&parent={{$c.ID}}" class="reply-form">
             <label for="reply-{{$c.ID}}" class="visually-hidden">{{t "Reply to"}} {{$c.Author}}</label>
             <textarea id="reply-{{$c.ID}}" name="content" maxlength="5000" placeholder="{{t "Reply to"}} {{$c.Author}}…" required data-preview data-draft="reply-{{$c.ID}}"></textarea>
-            <div class="editor-actions"><button type="submit" class="primary">{{t "Reply"}}</button><button type="button" data-cancel-editor>{{t "Cancel"}}</button></div>
+            {{template "sticker-field"}}
+            <div class="editor-actions">{{template "sticker-button"}}<button type="submit" class="primary">{{t "Reply"}}</button><button type="button" data-cancel-editor>{{t "Cancel"}}</button></div>
         </form></details>{{end}}
         {{if eq $c.UserID $root.SessionUserID}}
         <details class="comment-editor"><summary class="edit-button icon-button" aria-label="{{t "Edit comment"}}" title="{{t "Edit"}}"><span class="icon icon-edit" aria-hidden="true"></span></summary>
         <form method="post" action="/comment?id={{$c.ID}}&action=update" data-confirm="{{t "Save changes to this comment?"}}">
             <label for="edit-comment-{{$c.ID}}">{{t "Edit your comment"}}</label>
-            <textarea id="edit-comment-{{$c.ID}}" name="content" maxlength="5000" required data-preview>{{$c.Content}}</textarea>
+            <textarea id="edit-comment-{{$c.ID}}" name="content" maxlength="5000"{{if not $c.Sticker}} required{{end}} data-preview>{{$c.Content}}</textarea>
             <div class="editor-actions"><button type="submit" class="update-button">{{t "Confirm update"}}</button><button type="button" data-cancel-editor>{{t "Cancel"}}</button></div>
         </form></details>
         {{end}}
@@ -165,3 +171,7 @@
 </li>
 {{end}}
 {{define "rolebadge"}}{{if eq . "admin"}}<span class="badge badge-admin">{{t "Admin"}}</span>{{else if eq . "moderator"}}<span class="badge badge-moderator">{{t "Moderator"}}</span>{{end}}{{end}}
+
+{{define "comment-body"}}{{if .Sticker}}{{if .StickerURL}}<img class="comment-sticker" src="{{.StickerURL}}" alt="{{t "Sticker"}}: {{t .StickerLabel}}" title="{{t .StickerLabel}}" loading="lazy" width="128" height="128">{{else}}<p class="sticker-removed muted">{{t "Sticker removed"}}</p>{{end}}{{end}}{{if .Content}}<div class="comment-content">{{ .ContentHTML }}</div>{{end}}{{end}}
+{{define "sticker-field"}}<input type="hidden" name="sticker" value="" data-sticker-input><div class="sticker-preview" data-sticker-preview hidden><img alt=""><button type="button" class="icon-button" data-sticker-clear aria-label="{{t "Remove sticker"}}" title="{{t "Remove sticker"}}">×</button></div>{{end}}
+{{define "sticker-button"}}<button type="button" class="icon-button sticker-toggle" data-sticker-toggle aria-expanded="false" aria-label="{{t "Stickers"}}" title="{{t "Stickers"}}"><span class="icon icon-sticker" aria-hidden="true"></span></button>{{end}}

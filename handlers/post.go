@@ -69,6 +69,18 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
 		return
 	}
+	blocked, err := database.BlockedIDs(db, UserID)
+	if err != nil {
+		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
+		return
+	}
+	hideBlocked(comments, blocked)
+	stickers, err := database.StickerIndex(db)
+	if err != nil {
+		ErrorHandler(w, "Unable to load comments", http.StatusInternalServerError)
+		return
+	}
+	fillStickers(comments, stickers)
 	post.ContentHTML, err = mentionHTML(db, post.Content)
 	if err != nil {
 		ErrorHandler(w, "Unable to load post", http.StatusInternalServerError)
@@ -114,6 +126,25 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
+	// Views and "new since your last visit".
+	if !post.Pending() {
+		countView := false
+		if loggedIn {
+			prev, counts, err := database.RecordVisit(db, UserID, postID)
+			if err != nil {
+				ErrorHandler(w, "Unable to load post", http.StatusInternalServerError)
+				return
+			}
+			markNew(comments, prev, UserID)
+			countView = counts
+		} else {
+			countView = firstViewThisHour(ClientIP(r), postID)
+		}
+		if countView {
+			_ = database.AddView(db, postID)
+			post.Views++
+		}
+	}
 	data, err := pageData(db, v)
 	if err != nil {
 		ErrorHandler(w, "Unable to load the page", http.StatusInternalServerError)
@@ -141,6 +172,12 @@ func PostHandler(w http.ResponseWriter, r *http.Request) {
 	data["ReportReasons"] = database.ReportReasons
 	data["CommentSort"] = commentSort
 	data["BaseURL"] = baseURL()
+	if v.LoggedIn {
+		if data["StickerPacks"], err = database.StickerPacks(db); err != nil {
+			ErrorHandler(w, "Unable to load stickers", http.StatusInternalServerError)
+			return
+		}
+	}
 	excerpt := []rune(strings.Join(strings.Fields(plainText(post.Content)), " "))
 	if len(excerpt) > 200 {
 		excerpt = append(excerpt[:197], '…')
@@ -191,6 +228,20 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			return err
 		}
 		database.Audit(db, userID, map[string]string{"pin": database.AuditPostPinned, "unpin": database.AuditPostUnpinned, "lock": database.AuditPostLocked, "unlock": database.AuditPostUnlocked}[action], "post", postID, database.PostTitle(db, postID))
+	case "answer", "unanswer":
+		var author int
+		if err := db.QueryRow("SELECT author_id FROM posts WHERE id=?", postID).Scan(&author); err != nil || (author != userID && !moders) {
+			ErrorHandler(w, "Only the author of the question can choose the answer", http.StatusForbidden)
+			return errors.New("forbidden")
+		}
+		commentID := 0
+		if action == "answer" {
+			commentID, _ = strconv.Atoi(r.FormValue("comment"))
+		}
+		if err := database.SetAnswer(db, postID, commentID); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
+		}
 	case "follow":
 		if _, err := database.ToggleSubscription(db, userID, "post", postID); err != nil {
 			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
@@ -212,16 +263,24 @@ func handlePostActions(w http.ResponseWriter, r *http.Request, db *sql.DB, postI
 			return errors.New("locked")
 		}
 		commentText := r.FormValue("content")
-		if strings.TrimSpace(commentText) == "" {
+		sticker := r.FormValue("sticker")
+		if !database.ValidSticker(db, sticker) {
+			ErrorHandler(w, "That sticker is no longer available", http.StatusUnprocessableEntity)
+			return errors.New("unknown sticker")
+		}
+		if strings.TrimSpace(commentText) == "" && sticker == "" {
 			ErrorHandler(w, "Comment text is required", http.StatusBadRequest)
 			return errors.New("invalid action or content")
 		}
-		var err error
-		if parent, _ := strconv.Atoi(r.URL.Query().Get("parent")); parent > 0 {
-			err = database.AddReply(db, postID, userID, parent, commentText)
-		} else {
-			err = database.AddComment(db, postID, userID, commentText)
+		if err := checkWriting(db, userID, "comment", commentText); err != nil {
+			ErrorHandler(w, err.Error(), http.StatusUnprocessableEntity)
+			return err
 		}
+		parent, _ := strconv.Atoi(r.URL.Query().Get("parent"))
+		if parent < 0 {
+			parent = 0
+		}
+		err := database.AddCommentWithSticker(db, postID, userID, parent, commentText, sticker)
 		if err != nil {
 			ErrorHandler(w, "Unable to add comment: "+err.Error(), http.StatusUnprocessableEntity)
 			return err
@@ -376,10 +435,43 @@ func sortComments(threads []database.Comment, order string) string {
 	return order
 }
 
+// markNew flags comments written by others since the viewer's last visit.
+func markNew(threads []database.Comment, since string, viewerID int) {
+	if since == "" {
+		return
+	}
+	for i := range threads {
+		threads[i].New = threads[i].UserID != viewerID && threads[i].CreatedAt > since
+		markNew(threads[i].Replies, since, viewerID)
+	}
+}
+
+// hideBlocked folds away comments by members the viewer blocked; the
+// replies under them stay readable.
+func hideBlocked(threads []database.Comment, blocked map[int]bool) {
+	for i := range threads {
+		threads[i].Hidden = blocked[threads[i].UserID]
+		hideBlocked(threads[i].Replies, blocked)
+	}
+}
+
 func countComments(threads []database.Comment) int {
 	n := len(threads)
 	for _, c := range threads {
 		n += len(c.Replies)
 	}
 	return n
+}
+
+// fillStickers sets each comment's sticker picture and label.
+func fillStickers(comments []database.Comment, index map[string]database.Sticker) {
+	for i := range comments {
+		c := &comments[i]
+		if c.Sticker != "" {
+			if s, ok := index[c.Sticker]; ok {
+				c.StickerURL, c.StickerLabel = s.URL, s.Label
+			}
+		}
+		fillStickers(c.Replies, index)
+	}
 }

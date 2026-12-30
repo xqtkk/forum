@@ -16,7 +16,14 @@ func ProtectRequests(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+		// The API is called by scripts with a bearer token and ignores cookies,
+		// so there is no cross-site request to forge; it gets no CSRF check.
+		api := strings.HasPrefix(r.URL.Path, "/api/") && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if api && !secureRequest(r) && os.Getenv("FORUM_ENV") == "production" {
+			ErrorHandler(w, "HTTPS is required", 400)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && !api {
 			if !secureRequest(r) && os.Getenv("FORUM_ENV") == "production" {
 				ErrorHandler(w, "HTTPS is required", 400)
 				return

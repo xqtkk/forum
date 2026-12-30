@@ -143,6 +143,10 @@ func ResetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 		renderAccount(w, 422, "reset", token, err.Error(), "")
 		return
 	}
+	if msg := breachedPasswordMessage(r, langOf(w), password); msg != "" {
+		renderAccount(w, 422, "reset", token, msg, "")
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		ErrorHandler(w, "Unable to use password", 422)
@@ -260,12 +264,101 @@ func VerifyEmailHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	renderAccount(w, 200, "done", "", "", "Email verified. You can now sign in.")
 }
-func loginBlocked(db *sql.DB, email string) (bool, error) {
-	var count int
-	err := db.QueryRow("SELECT COUNT(*) FROM login_attempts WHERE account_hash=? AND blocked_until>CURRENT_TIMESTAMP", tokenHash(email)).Scan(&count)
-	return count > 0, err
+
+// Sign-in lockout: five wrong passwords within 15 minutes lock the account
+// for 15 minutes; each further lockout doubles that, up to a day. A correct
+// password clears the record.
+const (
+	loginFailureLimit = 5
+	loginFailureSpan  = 15 * time.Minute
+	firstLockout      = 15 * time.Minute
+	longestLockout    = 24 * time.Hour
+)
+
+// lockoutLength is how long the n-th lockout (counting from 0) lasts.
+func lockoutLength(n int) time.Duration {
+	d := firstLockout
+	for i := 0; i < n && d < longestLockout; i++ {
+		d *= 2
+	}
+	return min(d, longestLockout)
 }
-func recordLoginFailure(db *sql.DB, email string) error {
-	_, err := db.Exec(`INSERT INTO login_attempts(account_hash,failures,updated_at) VALUES(?,1,CURRENT_TIMESTAMP) ON CONFLICT(account_hash) DO UPDATE SET failures=CASE WHEN updated_at<datetime('now','-15 minutes') THEN 1 ELSE failures+1 END,blocked_until=CASE WHEN failures>=4 AND updated_at>=datetime('now','-15 minutes') THEN datetime('now','+15 minutes') ELSE NULL END,updated_at=CURRENT_TIMESTAMP`, tokenHash(email))
-	return err
+
+// loginBlocked reports how long the account stays locked (0 if it is not).
+func loginBlocked(db *sql.DB, email string) (time.Duration, error) {
+	var until string
+	err := db.QueryRow("SELECT COALESCE(blocked_until,'') FROM login_attempts WHERE account_hash=? AND blocked_until>CURRENT_TIMESTAMP", tokenHash(email)).Scan(&until)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	t, ok := parseUTC(until)
+	if !ok {
+		return firstLockout, nil
+	}
+	return max(time.Until(t), time.Second), nil
+}
+
+// recordLoginFailure counts a wrong password and locks the account when
+// there were too many. It returns the new lockout's length, or 0.
+func recordLoginFailure(db *sql.DB, email string) (time.Duration, error) {
+	hash := tokenHash(email)
+	now := time.Now().UTC()
+	var failures, lockouts int
+	var updated string
+	err := db.QueryRow("SELECT failures,lockouts,updated_at FROM login_attempts WHERE account_hash=?", hash).Scan(&failures, &lockouts, &updated)
+	if err != nil && err != sql.ErrNoRows {
+		return 0, err
+	}
+	if t, ok := parseUTC(updated); !ok || now.Sub(t) > loginFailureSpan {
+		failures = 0
+	}
+	// Lockouts are forgotten after a quiet day.
+	if t, ok := parseUTC(updated); ok && now.Sub(t) > longestLockout+loginFailureSpan {
+		lockouts = 0
+	}
+	failures++
+	var blocked interface{}
+	var lock time.Duration
+	if failures >= loginFailureLimit {
+		lock = lockoutLength(lockouts)
+		blocked = now.Add(lock).Format("2006-01-02 15:04:05")
+		failures, lockouts = 0, lockouts+1
+	}
+	_, err = db.Exec(`INSERT INTO login_attempts(account_hash,failures,lockouts,blocked_until,updated_at) VALUES(?,?,?,?,?)
+		ON CONFLICT(account_hash) DO UPDATE SET failures=excluded.failures,lockouts=excluded.lockouts,blocked_until=excluded.blocked_until,updated_at=excluded.updated_at`,
+		hash, failures, lockouts, blocked, now.Format("2006-01-02 15:04:05"))
+	if err != nil {
+		return 0, err
+	}
+	if lock > 0 {
+		sendLockoutAlert(db, email, lock)
+	}
+	return lock, nil
+}
+
+// lockMinutes rounds a lockout up to whole minutes for messages.
+func lockMinutes(d time.Duration) int {
+	return int((d + time.Minute - 1) / time.Minute)
+}
+
+// sendLockoutAlert tells the owner (if the address belongs to an account)
+// that someone kept guessing their password.
+var sendLockoutAlert = func(db *sql.DB, email string, lock time.Duration) {
+	if !mailConfigured() {
+		return
+	}
+	var name, lang string
+	if err := db.QueryRow("SELECT username,lang FROM users WHERE LOWER(email)=? AND deleted_at IS NULL", email).Scan(&name, &lang); err != nil {
+		return
+	}
+	subject := translate(lang, "Your Forum account was locked")
+	body := translate(lang, "Hello %s,\n\nSomeone entered a wrong password for your account %d times, so signing in with a password is locked for %d minutes.\n\nIf this was you, wait and try again, or reset your password:\n%s\n\nIf it was not you, your password is still safe, but consider changing it and turning on two-factor authentication.\n", name, loginFailureLimit, lockMinutes(lock), baseURL()+"/forgot-password")
+	go func() {
+		if err := sendAccountMail(email, subject, body); err != nil {
+			log.Printf("lockout alert not sent: %v", err)
+		}
+	}()
 }

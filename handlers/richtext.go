@@ -11,12 +11,13 @@ import (
 // Light formatting for posts and comments, built on escaped text so that no
 // user-written HTML ever reaches the page:
 //
-//	**bold**  *italic*  `inline code`  ```code block```
+//	**bold**  *italic*  `inline code`  ```code block``` (```go … ``` highlights)
+//	> quoted lines
 //	http(s) links become clickable, @user links to the profile.
 //
 // Line breaks are kept by CSS (white-space: pre-wrap).
 var (
-	codeBlockPattern  = regexp.MustCompile("(?s)```\\n?(.*?)```")
+	codeBlockPattern  = regexp.MustCompile("(?s)```(?:([A-Za-z0-9+#-]{1,15})[ \\t]*\\n|\\n)?(.*?)```")
 	inlineCodePattern = regexp.MustCompile("`([^`\\n]+)`")
 	// Runs on escaped text: stop at any entity except &amp; so quotes and
 	// angle brackets never become part of a link.
@@ -32,17 +33,72 @@ var (
 // renderMentions renders text with formatting, links and @mentions of the
 // users in ids (lower-cased username → ID).
 func renderMentions(text string, ids map[string]int) template.HTML {
+	// Browsers send text boxes with CRLF line ends.
+	text = strings.ReplaceAll(text, "\r\n", "\n")
 	var out strings.Builder
 	last := 0
 	for _, m := range codeBlockPattern.FindAllStringSubmatchIndex(text, -1) {
-		out.WriteString(renderInline(text[last:m[0]], ids))
-		out.WriteString(`<pre class="code-block"><code>`)
-		out.WriteString(template.HTMLEscapeString(strings.TrimRight(text[m[2]:m[3]], "\n")))
-		out.WriteString(`</code></pre>`)
+		out.WriteString(renderQuotes(text[last:m[0]], ids))
+		label, lang := "", ""
+		if m[2] >= 0 {
+			label = text[m[2]:m[3]]
+			lang = codeLanguageName(label)
+		}
+		code := strings.TrimRight(text[m[4]:m[5]], "\n")
+		if lang != "" {
+			out.WriteString(`<pre class="code-block" data-lang="` + template.HTMLEscapeString(strings.ToLower(label)) + `"><code>` + highlightCode(code, lang) + `</code></pre>`)
+		} else {
+			if label != "" {
+				// Not a language after all: the word was the first line of code.
+				code = label + "\n" + code
+			}
+			out.WriteString(`<pre class="code-block"><code>` + template.HTMLEscapeString(code) + `</code></pre>`)
+		}
 		last = m[1]
 	}
-	out.WriteString(renderInline(text[last:], ids))
+	out.WriteString(renderQuotes(text[last:], ids))
 	return template.HTML(out.String())
+}
+
+// renderQuotes turns runs of lines starting with "> " into a blockquote.
+func renderQuotes(text string, ids map[string]int) string {
+	if !strings.Contains(text, ">") {
+		return renderInline(text, ids)
+	}
+	var out, plain strings.Builder
+	var quote []string
+	flushPlain := func() {
+		if plain.Len() > 0 {
+			out.WriteString(renderInline(plain.String(), ids))
+			plain.Reset()
+		}
+	}
+	flushQuote := func() {
+		if len(quote) > 0 {
+			out.WriteString(`<blockquote class="text-quote">` + renderInline(strings.Join(quote, "\n"), ids) + `</blockquote>`)
+			quote = nil
+		}
+	}
+	lines := strings.SplitAfter(text, "\n")
+	for _, line := range lines {
+		body := strings.TrimRight(line, "\r\n")
+		if rest, ok := strings.CutPrefix(body, ">"); ok {
+			flushPlain()
+			quote = append(quote, strings.TrimPrefix(rest, " "))
+			continue
+		}
+		// The line break right after a quote is the quote's own.
+		if len(quote) > 0 {
+			flushQuote()
+			if body == "" && line != "" {
+				continue
+			}
+		}
+		plain.WriteString(line)
+	}
+	flushQuote()
+	flushPlain()
+	return out.String()
 }
 
 func renderInline(text string, ids map[string]int) string {
@@ -88,8 +144,12 @@ func renderPlain(text string, ids map[string]int) string {
 	})
 }
 
+// quotePrefix finds "> " at the start of a line.
+var quotePrefix = regexp.MustCompile(`(?m)^> ?`)
+
 // plainText drops formatting markers, for short excerpts.
 func plainText(text string) string {
+	text = quotePrefix.ReplaceAllString(text, "")
 	text = markerPattern.ReplaceAllString(text, "")
 	return italicPattern.ReplaceAllString(text, "$1$2")
 }

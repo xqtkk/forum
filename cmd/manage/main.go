@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"flag"
 	"fmt"
 	"forum/database"
+	"forum/serverconfig"
 	"golang.org/x/crypto/bcrypt"
 	"log"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -17,8 +21,41 @@ func main() {
 	backup := flag.String("backup", "", "Write a consistent SQLite backup to a new destination")
 	check := flag.Bool("check", false, "Validate database integrity")
 	quarantine := flag.Bool("quarantine-legacy", false, "Disable legacy shared OAuth passwords; recover by verified email")
+	backupKey := flag.Bool("backup-key", false, "Print a new BACKUP_ENCRYPTION_KEY")
+	gdriveSetup := flag.Bool("gdrive-setup", false, "Sign in to Google Drive for off-site backups and save the settings in forum.env")
+	gdriveNow := flag.Bool("gdrive-backup-now", false, "Make today's backup and upload it to Google Drive now")
+	decrypt := flag.String("decrypt-backup", "", "Decrypt a backup downloaded from Google Drive (needs BACKUP_ENCRYPTION_KEY)")
+	decryptOut := flag.String("out", "", "Where -decrypt-backup writes the database (default: the name without .enc)")
 	flag.Parse()
-	if !*create && !*createAdmin && !*check && !*quarantine && *backup == "" {
+	if err := serverconfig.LoadEnvFile("forum.env"); err != nil {
+		log.Fatalf("forum.env: %v", err)
+	}
+	switch {
+	case *backupKey:
+		fmt.Println(serverconfig.NewBackupKey())
+		return
+	case *gdriveSetup:
+		setupGDrive()
+		return
+	case *decrypt != "":
+		key, err := serverconfig.ParseBackupKey(os.Getenv("BACKUP_ENCRYPTION_KEY"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		out := *decryptOut
+		if out == "" {
+			out = strings.TrimSuffix(*decrypt, ".enc")
+			if out == *decrypt {
+				out += ".db"
+			}
+		}
+		if err = serverconfig.DecryptBackup(*decrypt, out, key); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Decrypted:", out)
+		return
+	}
+	if !*create && !*createAdmin && !*check && !*quarantine && *backup == "" && !*gdriveNow {
 		flag.Usage()
 		return
 	}
@@ -27,6 +64,15 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
+	if *gdriveNow {
+		if err = serverconfig.DailyBackup(db); err != nil {
+			log.Fatal(err)
+		}
+		if err = serverconfig.GDriveBackup(context.Background()); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Today's backup is in Google Drive, folder “Forum backups”.")
+	}
 	if *backup != "" {
 		if err = database.Backup(db, *backup); err != nil {
 			log.Fatal(err)
@@ -119,4 +165,50 @@ func main() {
 		}
 		fmt.Fprintf(os.Stdout, "%s created\nUsername: %s\nEmail: %s\nPassword: %s\n", role, name, email, password)
 	}
+}
+
+// setupGDrive signs in to Google Drive and writes the settings to forum.env.
+func setupGDrive() {
+	const envFile = "forum.env"
+	in := bufio.NewReader(os.Stdin)
+	ask := func(name, prompt string) string {
+		if v := os.Getenv(name); v != "" {
+			return v
+		}
+		fmt.Print(prompt)
+		line, _ := in.ReadString('\n')
+		return strings.TrimSpace(line)
+	}
+	fmt.Println("Google Drive backups. You need an OAuth client of type “TVs and Limited Input devices” (see OPERATIONS_RU.md).")
+	id := ask("GDRIVE_CLIENT_ID", "Client ID: ")
+	secret := ask("GDRIVE_CLIENT_SECRET", "Client secret: ")
+	if id == "" || secret == "" {
+		log.Fatal("the client ID and secret are required")
+	}
+	token, err := serverconfig.DeviceSignIn(context.Background(), id, secret, func(url, code string) {
+		fmt.Printf("\n1. Open %s\n2. Enter the code: %s\n3. Choose your Google account and allow access.\nWaiting...\n", url, code)
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, kv := range [][2]string{{"GDRIVE_CLIENT_ID", id}, {"GDRIVE_CLIENT_SECRET", secret}, {"GDRIVE_REFRESH_TOKEN", token}} {
+		if err = serverconfig.AppendEnvFile(envFile, kv[0], kv[1]); err != nil {
+			log.Fatal(err)
+		}
+		os.Setenv(kv[0], kv[1])
+	}
+	if os.Getenv("BACKUP_ENCRYPTION_KEY") == "" {
+		key := serverconfig.NewBackupKey()
+		if err = serverconfig.AppendEnvFile(envFile, "BACKUP_ENCRYPTION_KEY", key); err != nil {
+			log.Fatal(err)
+		}
+		os.Setenv("BACKUP_ENCRYPTION_KEY", key)
+		fmt.Println("\nA new encryption key was saved in forum.env:")
+		fmt.Println("  BACKUP_ENCRYPTION_KEY=" + key)
+		fmt.Println("Save it in a password manager too: without it the copies in Drive cannot be opened.")
+	}
+	if _, err = serverconfig.TestGDrive(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("\nDone. Settings are in forum.env. Restart the forum; every day's backup will go to Google Drive, folder “Forum backups”.")
 }

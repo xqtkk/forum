@@ -71,6 +71,10 @@ func ChangePasswordHandler(w http.ResponseWriter, r *http.Request) {
 		settingsError(w, r, "weak-password")
 		return
 	}
+	if pwnedCount(r.Context(), password) > 0 {
+		settingsError(w, r, "pwned-password")
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		settingsError(w, r, "weak-password")
@@ -81,11 +85,13 @@ func ChangePasswordHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = h.Exec("DELETE FROM account_tokens WHERE user_id=? AND purpose='reset'", v.ID)
-	// A fresh session ends any other sign-in that knew the old password.
-	if err = startSession(w, r, v.ID); err != nil {
+	// A fresh session; every other sign-in that knew the old password ends.
+	token, err := newSession(w, r, v.ID)
+	if err != nil {
 		ErrorHandler(w, "Password changed. Sign in again.", http.StatusInternalServerError)
 		return
 	}
+	_ = endOtherSessions(h.DB, v.ID, token)
 	http.Redirect(w, r, "/settings?notice=password", http.StatusSeeOther)
 }
 
@@ -232,6 +238,7 @@ var settingsMessages = map[string]string{
 	"confirm-delete": "Type your username exactly to delete the account.",
 	"last-admin":     "You are the only administrator. Make someone else an administrator before deleting your account.",
 	"wrong-code":     "That authenticator or recovery code is not right.",
+	"pwned-password": "This password has appeared in known data breaches, so attackers try it first. Choose a different one.",
 }
 
 // SettingsHandler shows the signed-in user's account settings: email,
@@ -280,11 +287,18 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	data["Notice"] = map[string]string{
-		"linked":       "Provider connected successfully.",
-		"verification": "Verification email requested. Check your inbox.",
-		"password":     "Password updated.",
-		"email-sent":   "We sent a confirmation link to the new address. Your email changes when you open it.",
-		"2fa-off":      "Two-factor authentication is off. Signing in needs only your password again.",
+		"linked":          "Provider connected successfully.",
+		"verification":    "Verification email requested. Check your inbox.",
+		"password":        "Password updated.",
+		"email-sent":      "We sent a confirmation link to the new address. Your email changes when you open it.",
+		"2fa-off":         "Two-factor authentication is off. Signing in needs only your password again.",
+		"notifications":   "Notification settings saved.",
+		"sessions":        "Done. That sign-in has ended.",
+		"alerts":          "Sign-in email setting saved.",
+		"telegram":        "Telegram settings saved.",
+		"tokens":          "The token was revoked.",
+		"passkey":         "Passkey added. Next time choose “Sign in with a passkey”.",
+		"passkey-removed": "Passkey removed.",
 	}[r.URL.Query().Get("notice")]
 	var twoFactor bool
 	var recoveryLeft int
@@ -293,6 +307,74 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["TwoFactor"], data["RecoveryLeft"] = twoFactor, recoveryLeft
+	muted, err := database.MutedGroups(db, v.ID)
+	if err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	var groups []map[string]interface{}
+	for _, g := range database.MuteGroups {
+		groups = append(groups, map[string]interface{}{"Key": g.Key, "Label": g.Label, "On": !muted[g.Key]})
+	}
+	data["NotificationGroups"] = groups
+	var digest bool
+	_ = db.QueryRow("SELECT digest_weekly FROM users WHERE id=?", v.ID).Scan(&digest)
+	data["DigestWeekly"], data["MailConfigured"] = digest, mailConfigured()
+	if data["Blocked"], err = database.BlockedMembers(db, v.ID); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	current := ""
+	if c, err := r.Cookie("session_id"); err == nil {
+		current = c.Value
+	}
+	if data["Sessions"], err = listSessions(db, langOf(w), v.ID, current); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	var alerts bool
+	_ = db.QueryRow("SELECT login_alerts FROM users WHERE id=?", v.ID).Scan(&alerts)
+	data["LoginAlerts"] = alerts
+	if data["Passkeys"], err = listPasskeys(db, v.ID); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	if data["APITokens"], err = listAPITokens(db, v.ID); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
+	if telegramConfigured() {
+		var chatID int64
+		var forwardMessages bool
+		_ = db.QueryRow("SELECT telegram_chat_id,telegram_messages FROM users WHERE id=?", v.ID).Scan(&chatID, &forwardMessages)
+		data["Telegram"] = map[string]interface{}{"Bot": telegramUsername(), "Linked": chatID != 0, "Messages": forwardMessages}
+	}
 	data["SettingsError"] = settingsMessages[r.URL.Query().Get("settings")]
 	renderPage(w, "settings.html", data)
+}
+
+// NotificationSettingsHandler saves which kinds of notifications a member
+// gets. Each group arrives as a checkbox; an unticked box turns it off.
+func NotificationSettingsHandler(w http.ResponseWriter, r *http.Request) {
+	v, h, ok := settingsForm(w, r)
+	if !ok {
+		return
+	}
+	defer h.release()
+	off := map[string]bool{}
+	for _, g := range database.MuteGroups {
+		if r.FormValue("notify_"+g.Key) != "on" {
+			off[g.Key] = true
+		}
+	}
+	if err := database.SetMutedGroups(h.DB, v.ID, off); err != nil {
+		ErrorHandler(w, "Unable to save settings", http.StatusInternalServerError)
+		return
+	}
+	digest := r.FormValue("digest_weekly") == "on"
+	if _, err := h.Exec("UPDATE users SET digest_weekly=?, lang=? WHERE id=?", digest, langOf(w), v.ID); err != nil {
+		ErrorHandler(w, "Unable to save settings", http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/settings?notice=notifications#notifications", http.StatusSeeOther)
 }

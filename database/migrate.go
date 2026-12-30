@@ -124,10 +124,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version > 11 {
+	if version > 13 {
 		return fmt.Errorf("database schema %d is newer than this application", version)
 	}
-	if version == 11 {
+	if version == 13 {
 		return CheckIntegrity(db)
 	}
 	conn, err := db.Conn(context.Background())
@@ -368,6 +368,77 @@ func migrate(db *sql.DB) error {
 			}
 		}
 	}
+	if version < 12 {
+		for _, q := range []string{
+			// Members can block each other: no messages, hidden posts and comments.
+			"CREATE TABLE user_blocks(blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(blocker_id,blocked_id))",
+			"CREATE INDEX user_blocks_blocked ON user_blocks(blocked_id)",
+			// Words the administrator does not allow in posts, comments and messages.
+			"CREATE TABLE banned_words(word TEXT PRIMARY KEY COLLATE NOCASE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+			// Questions: the author marks the comment that solved it.
+			"ALTER TABLE posts ADD COLUMN solved_comment_id INTEGER REFERENCES comments(id) ON DELETE SET NULL",
+			// Views, and when each member last opened a post ("new since your last visit").
+			"ALTER TABLE posts ADD COLUMN views INTEGER NOT NULL DEFAULT 0",
+			"CREATE TABLE post_visits(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE, seen_at TEXT NOT NULL, PRIMARY KEY(user_id,post_id))",
+			"ALTER TABLE users ADD COLUMN last_feed_visit TEXT",
+			// Notification kinds a member turned off; kind is a LIKE pattern
+			// for notification_type. The trigger drops muted ones at once.
+			"CREATE TABLE notification_mutes(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, PRIMARY KEY(user_id,kind))",
+			`CREATE TRIGGER notification_mutes_apply AFTER INSERT ON notifications
+				WHEN EXISTS(SELECT 1 FROM notification_mutes m WHERE m.user_id=new.user_id AND new.notification_type LIKE m.kind)
+				BEGIN DELETE FROM notifications WHERE id=new.id; END`,
+			// Weekly email digest.
+			"ALTER TABLE users ADD COLUMN digest_weekly INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN digest_sent_at TEXT",
+			// Interface language, for emails sent while the member is away.
+			"ALTER TABLE users ADD COLUMN lang TEXT NOT NULL DEFAULT ''",
+			// Posts that publish themselves later.
+			"ALTER TABLE posts ADD COLUMN publish_at TEXT",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
+	if version < 13 {
+		for _, q := range []string{
+			// Several sign-ins at once, each with its device and last activity.
+			"ALTER TABLE sessions ADD COLUMN created_at TEXT",
+			"ALTER TABLE sessions ADD COLUMN last_seen TEXT",
+			"ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT ''",
+			"ALTER TABLE sessions ADD COLUMN user_agent TEXT NOT NULL DEFAULT ''",
+			// Browsers that have signed in to an account before (a hash of a
+			// long-lived cookie), so a sign-in from a new one can be reported.
+			"CREATE TABLE known_devices(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, device_hash TEXT NOT NULL, first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,device_hash))",
+			"ALTER TABLE users ADD COLUMN login_alerts INTEGER NOT NULL DEFAULT 1",
+			// Each lockout of an account doubles the next one.
+			"ALTER TABLE login_attempts ADD COLUMN lockouts INTEGER NOT NULL DEFAULT 0",
+			// Stickers: packs an administrator uploads; built-in ones are files.
+			"CREATE TABLE sticker_packs(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+			"CREATE TABLE stickers(id INTEGER PRIMARY KEY AUTOINCREMENT, pack_id INTEGER NOT NULL REFERENCES sticker_packs(id) ON DELETE CASCADE, path TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0)",
+			"CREATE INDEX stickers_pack ON stickers(pack_id,position)",
+			// A comment may carry one sticker: "b:<name>" built in, "u:<id>" uploaded.
+			"ALTER TABLE comments ADD COLUMN sticker TEXT NOT NULL DEFAULT ''",
+			// Telegram (optional): the chat a member linked and the last
+			// notification sent there.
+			"ALTER TABLE users ADD COLUMN telegram_chat_id INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN telegram_sent_id INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN telegram_msg_sent_id INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE users ADD COLUMN telegram_messages INTEGER NOT NULL DEFAULT 1",
+			"CREATE TABLE telegram_links(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL)",
+			// Personal API tokens.
+			"CREATE TABLE api_tokens(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, can_write INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_used TEXT, expires_at TEXT)",
+			"CREATE INDEX api_tokens_user ON api_tokens(user_id)",
+			// Passkeys (WebAuthn).
+			"CREATE TABLE passkeys(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, credential_id TEXT NOT NULL UNIQUE, public_key BLOB NOT NULL, sign_count INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, last_used TEXT)",
+			"CREATE INDEX passkeys_user ON passkeys(user_id)",
+			"CREATE TABLE webauthn_challenges(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL DEFAULT 0, challenge TEXT NOT NULL, purpose TEXT NOT NULL, expires_at TEXT NOT NULL)",
+		} {
+			if _, err = tx.Exec(q); err != nil {
+				return fmt.Errorf("migration: %w", err)
+			}
+		}
+	}
 	rows, err := tx.Query("PRAGMA foreign_key_check")
 	if err != nil {
 		return err
@@ -377,7 +448,7 @@ func migrate(db *sql.DB) error {
 	if invalid {
 		return fmt.Errorf("foreign key validation failed; migration rolled back")
 	}
-	if _, err = tx.Exec("PRAGMA user_version=11"); err != nil {
+	if _, err = tx.Exec("PRAGMA user_version=13"); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -33,6 +33,15 @@ type Comment struct {
 	QuoteText   string
 	// ContentHTML is Content with @mentions linked; filled in by the handler.
 	ContentHTML template.HTML
+	// Hidden is set when the viewer blocked the author.
+	Hidden bool
+	// New marks a comment written since the viewer last opened the post.
+	New bool
+	// Sticker is the sticker key ("" for none); StickerURL and StickerLabel
+	// are filled in by the handler ("" URL: the sticker was removed).
+	Sticker      string
+	StickerURL   string
+	StickerLabel string
 }
 
 type Post struct {
@@ -48,6 +57,17 @@ type Post struct {
 	LikeCount    int
 	DislikeCount int
 	ImagePath    string
+	// SolvedCommentID is the comment the author marked as the answer.
+	SolvedCommentID int
+	// Views counts how often the post was opened (once an hour per reader).
+	Views int
+	// PublishAt is when a scheduled post goes out (UTC); empty otherwise.
+	PublishAt string
+	// NewComments counts comments since the viewer last opened the post;
+	// IsNew marks a post published since the viewer's previous feed visit.
+	NewComments  int
+	IsNew        bool
+	Solved       bool
 	Reaction     string
 	Comments     []Comment // Добавляем список комментариев
 	CreatedAt    string
@@ -81,7 +101,12 @@ type PostImage struct {
 const ReputationSQL = `(COALESCE((SELECT SUM(liked-disliked) FROM posts WHERE author_id=u.id AND status='published'),0)+COALESCE((SELECT SUM(liked-disliked) FROM comments WHERE user_id=u.id),0))`
 
 // Pending reports whether the post still waits for a moderator.
-func (p Post) Pending() bool { return p.Status == StatusPending }
+// Pending covers every post that is not public yet: waiting for a
+// moderator or for its publishing time.
+func (p Post) Pending() bool { return p.Status == StatusPending || p.Status == StatusScheduled }
+
+// Scheduled reports a post that publishes itself later.
+func (p Post) Scheduled() bool { return p.Status == StatusScheduled }
 
 func (p Post) HasCategory(id int) bool {
 	for _, categoryID := range p.CategoryIDs {
@@ -125,7 +150,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 			p.pinned, p.locked,
 			EXISTS(SELECT 1 FROM subscriptions s WHERE s.kind='post' AND s.target_id=p.id AND s.user_id=?),
 			` + ReputationSQL + `,
-			(SELECT COUNT(*) FROM post_revisions r WHERE r.post_id=p.id)
+			(SELECT COUNT(*) FROM post_revisions r WHERE r.post_id=p.id),
+			COALESCE(p.solved_comment_id,0), p.views, COALESCE(p.publish_at,'')
 		FROM posts p
 		LEFT JOIN users u ON p.author_id = u.id 
 		WHERE p.id = ?`
@@ -134,7 +160,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	row := db.QueryRow(query, userID, userID, userID, postID)
 
 	// Проверяем ошибку при сканировании
-	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited, &post.CreatedAt, &post.AuthorRole, &post.Bookmarked, &post.Pinned, &post.Locked, &post.Subscribed, &post.AuthorReputation, &post.Revisions)
+	err := row.Scan(&post.ID, &post.Title, &post.Content, &post.Author, &post.Category, &post.LikeCount, &post.DislikeCount, &post.ImagePath, &post.AuthorID, &post.Reaction, &post.AuthorAvatar, &post.Status, &post.Edited, &post.CreatedAt, &post.AuthorRole, &post.Bookmarked, &post.Pinned, &post.Locked, &post.Subscribed, &post.AuthorReputation, &post.Revisions, &post.SolvedCommentID, &post.Views, &post.PublishAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return post, fmt.Errorf("post with ID %d not found", postID)
@@ -175,7 +201,8 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 		 COALESCE(c.reply_to_id, 0),
 		 c.updated_at IS NOT NULL,
 		 COALESCE(u.role, ''),
-		 ` + ReputationSQL + `
+		 ` + ReputationSQL + `,
+		 c.sticker
 		FROM comments c
 		LEFT JOIN users u ON c.user_id = u.id
 		WHERE c.post_id = ?
@@ -192,7 +219,7 @@ func GetPostByID(db *sql.DB, postID int, viewerID ...int) (Post, error) {
 	var all []Comment
 	for rows.Next() {
 		var comment Comment
-		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited, &comment.AuthorRole, &comment.AuthorReputation)
+		err := rows.Scan(&comment.ID, &comment.PostID, &comment.UserID, &comment.Content, &comment.CreatedAt, &comment.LikeCount, &comment.DislikeCount, &comment.Reaction, &comment.Author, &comment.AuthorAvatar, &comment.ParentID, &comment.ReplyToID, &comment.Edited, &comment.AuthorRole, &comment.AuthorReputation, &comment.Sticker)
 		if err != nil {
 			log.Printf("skipping comment due to error: %v", err) // Логируем ошибку, но не прерываем выполнение
 			continue

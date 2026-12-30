@@ -1,11 +1,13 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 	"forum/database"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // threadLength is how many recent messages a conversation page shows.
@@ -79,6 +81,17 @@ func MessagesHandler(w http.ResponseWriter, r *http.Request) {
 		ErrorHandler(w, database.ErrMessageSelf.Error(), http.StatusBadRequest)
 		return
 	}
+	wantsJSON := strings.Contains(r.Header.Get("Accept"), "application/json")
+	if r.Method == http.MethodGet && wantsJSON {
+		after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+		list, err := database.ThreadAfter(db, v.ID, otherID, after)
+		if err != nil {
+			http.Error(w, "Unable to load the conversation", http.StatusInternalServerError)
+			return
+		}
+		writeMessagesJSON(w, langOf(w), http.StatusOK, list, "")
+		return
+	}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		if refuseBanned(w, v) {
@@ -89,16 +102,37 @@ func MessagesHandler(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Invalid form", http.StatusBadRequest)
 			return
 		}
-		if other.Deleted {
+		switch {
+		case other.Deleted:
 			err = database.ErrMessageRecipient
-		} else {
-			_, err = database.SendMessage(db, v.ID, otherID, r.FormValue("body"))
+		case database.EitherBlocked(db, v.ID, otherID):
+			err = database.ErrBlocked
+		default:
+			if err = checkWriting(db, v.ID, "message", r.FormValue("body")); err == nil {
+				_, err = database.SendMessage(db, v.ID, otherID, r.FormValue("body"))
+			}
 		}
 		if err == nil {
+			if wantsJSON {
+				after, _ := strconv.Atoi(r.FormValue("after"))
+				list, err := database.ThreadAfter(db, v.ID, otherID, after)
+				if err != nil {
+					http.Error(w, "Unable to load the conversation", http.StatusInternalServerError)
+					return
+				}
+				writeMessagesJSON(w, langOf(w), http.StatusOK, list, "")
+				return
+			}
 			http.Redirect(w, r, "/messages?with="+withText+"#latest", http.StatusSeeOther)
 			return
 		}
-		if !errors.Is(err, database.ErrMessageEmpty) && !errors.Is(err, database.ErrMessageTooLong) && !errors.Is(err, database.ErrMessageRecipient) {
+		if wantsJSON && (errors.Is(err, database.ErrMessageEmpty) || errors.Is(err, database.ErrMessageTooLong) || errors.Is(err, database.ErrMessageRecipient) ||
+			errors.Is(err, database.ErrBlocked) || errors.Is(err, database.ErrBannedWord) || errors.Is(err, database.ErrNewcomerLimit)) {
+			writeMessagesJSON(w, langOf(w), http.StatusUnprocessableEntity, nil, translate(langOf(w), err.Error()))
+			return
+		}
+		if !errors.Is(err, database.ErrMessageEmpty) && !errors.Is(err, database.ErrMessageTooLong) && !errors.Is(err, database.ErrMessageRecipient) &&
+			!errors.Is(err, database.ErrBlocked) && !errors.Is(err, database.ErrBannedWord) && !errors.Is(err, database.ErrNewcomerLimit) {
 			ErrorHandler(w, "Unable to send the message", http.StatusInternalServerError)
 			return
 		}
@@ -111,6 +145,7 @@ func MessagesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data["Other"], data["Thread"] = other, thread
+	data["BlockedEither"] = database.EitherBlocked(db, v.ID, otherID)
 	tmpl, err := parsePage("message_thread.html")
 	if err != nil {
 		ErrorHandler(w, "Template error", http.StatusInternalServerError)
@@ -125,4 +160,28 @@ func MessagesHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+// writeMessagesJSON answers the conversation page's script with new
+// messages, each already formatted the way the page shows it.
+func writeMessagesJSON(w http.ResponseWriter, lang string, status int, list []database.Message, problem string) {
+	type item struct {
+		ID   int    `json:"id"`
+		Mine bool   `json:"mine"`
+		Body string `json:"body"`
+		When string `json:"when"`
+		At   string `json:"at"`
+	}
+	out := struct {
+		Messages []item `json:"messages"`
+		Error    string `json:"error,omitempty"`
+	}{Messages: []item{}, Error: problem}
+	for _, m := range list {
+		t, _ := parseUTC(m.CreatedAt)
+		out.Messages = append(out.Messages, item{ID: m.ID, Mine: m.Mine, Body: m.Body, When: relativeTimeIn(lang, t, time.Now().UTC()), At: t.Format(time.RFC3339)})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(out)
 }

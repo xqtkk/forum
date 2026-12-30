@@ -145,6 +145,8 @@ func ProfileHandler(w http.ResponseWriter, r *http.Request) {
 	data["Reputation"] = database.Reputation(db, target)
 	if loggedIn && !own {
 		data["FollowingUser"] = database.Following(db, v.ID, "user", target)
+		data["BlockedUser"] = database.HasBlocked(db, v.ID, target)
+		data["BlocksMe"] = database.HasBlocked(db, target, v.ID)
 	}
 	data["RequestURI"] = r.URL.RequestURI()
 	total := profile.PostCount

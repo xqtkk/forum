@@ -27,7 +27,7 @@ func GetUserActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	rows, err := db.Query(`
-	SELECT a.activity_type, CAST(a.created_at AS TEXT), p.id AS post_id, COALESCE(c.content,a.comment_content) AS comment_content
+	SELECT a.activity_type, CAST(a.created_at AS TEXT), p.id AS post_id, COALESCE(NULLIF(c.content,''),a.comment_content) AS comment_content
 	FROM activities a
 	LEFT JOIN posts p ON a.post_id = p.id
 	LEFT JOIN comments c ON a.comment_id = c.id
@@ -46,6 +46,7 @@ func GetUserActivity(w http.ResponseWriter, r *http.Request) {
 			ErrorHandler(w, "Unable to read activity", http.StatusInternalServerError)
 			return
 		}
+		stickerText(langOf(w), activity.CommentContent)
 		activities = append(activities, activity)
 	}
 	if err := rows.Err(); err != nil {

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{t .PageTitle}} {{t "· Forum"}}</title>
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=10"><script src="/static/theme.js?v=10"></script><script src="/static/app.js?v=10" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=11"><script src="/static/theme.js?v=11"></script><script src="/static/app.js?v=11" defer></script></head>
 <body class="page-my-posts">
 {{template "site-header" .}}
 
@@ -13,7 +13,7 @@
         {{range .Posts}}
         <a href="/post?id={{.ID}}" class="post-link">
             <article class="post">
-                <h2 class="post-title">{{.Title}}{{if .Pending}} <span class="status-badge">{{t "awaiting approval"}}</span>{{end}}</h2>
+                <h2 class="post-title">{{.Title}}{{if .Scheduled}} <span class="status-badge">{{t "scheduled"}}</span>{{else if .Pending}} <span class="status-badge">{{t "awaiting approval"}}</span>{{end}}</h2>
                 <p class="post-content">{{plain .Content}}</p>
                 <p class="post-meta">{{if .Author}}{{t "by"}} {{.Author}} · {{end}}{{when .CreatedAt}}{{if .Category}} · <span class="category-tag">{{.Category}}</span>{{end}}</p>
             </article>

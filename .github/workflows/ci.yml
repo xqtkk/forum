@@ -55,3 +55,37 @@ jobs:
           docker logs forum
           curl -fsSk https://localhost:4000/healthz
           [ "$(docker inspect -f '{{.State.Health.Status}}' forum)" = healthy ]
+
+  browser:
+    # A real Chrome clicks through the forum: sign-in, posts, stickers,
+    # quotes, live notifications and messages, passkeys, phone width, print.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install test runner
+        working-directory: e2e
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - name: Browser tests
+        working-directory: e2e
+        run: npx playwright test
+        env:
+          CI: "1"
+      - name: Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
