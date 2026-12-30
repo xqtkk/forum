@@ -62,7 +62,7 @@ func DailyBackup(db *sql.DB) error {
 	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -7)
 	for _, entry := range entries {
-		if marker := filepath.Ext(entry.Name()); strings.HasSuffix(entry.Name(), ".db"+marker) && (marker == ".uploaded" || marker == gdriveMarkerName) {
+		if marker := filepath.Ext(entry.Name()); strings.HasSuffix(entry.Name(), ".db"+marker) && (marker == ".uploaded" || marker == gdriveMarkerName || marker == gdriveImagesMarker) {
 			if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(entry.Name(), marker))); os.IsNotExist(err) {
 				_ = os.Remove(filepath.Join(dir, entry.Name()))
 			}

@@ -164,14 +164,25 @@ func (d *driveSession) list(query string) ([]driveFile, error) {
 
 // folder finds the backup folder the app made, or makes it.
 func (d *driveSession) folder() (string, error) {
-	found, err := d.list("name='" + driveFolderName + "' and mimeType='" + driveFolderMIME + "' and trashed=false")
+	return d.childFolder(driveFolderName, "")
+}
+
+// childFolder finds or makes a folder inside parent ("" for anywhere).
+func (d *driveSession) childFolder(name, parent string) (string, error) {
+	query := "name='" + name + "' and mimeType='" + driveFolderMIME + "' and trashed=false"
+	folder := map[string]interface{}{"name": name, "mimeType": driveFolderMIME}
+	if parent != "" {
+		query += " and '" + parent + "' in parents"
+		folder["parents"] = []string{parent}
+	}
+	found, err := d.list(query)
 	if err != nil {
 		return "", err
 	}
 	if len(found) > 0 {
 		return found[0].ID, nil
 	}
-	meta, _ := json.Marshal(map[string]interface{}{"name": driveFolderName, "mimeType": driveFolderMIME})
+	meta, _ := json.Marshal(folder)
 	var f driveFile
 	if err = d.do(http.MethodPost, driveAPI+"/files?fields=id", bytes.NewReader(meta), "application/json", &f); err != nil {
 		return "", err
@@ -246,13 +257,18 @@ func (d *driveSession) prune(folderID string, keep int, now time.Time) (int, err
 
 // GDriveBackup encrypts today's backup and uploads it once; a marker file
 // next to the backup records that it arrived, so a failed upload is tried
-// again the next hour. It does nothing when Drive is not set up.
+// again the next hour. New images follow (gdriveimages.go). It does nothing
+// when Drive is not set up.
 func GDriveBackup(ctx context.Context) error {
 	c, ok, err := gdriveFromEnv()
 	if err != nil || !ok {
 		return err
 	}
-	return gdriveUpload(ctx, &http.Client{Timeout: 30 * time.Minute}, c, todayBackup(), time.Now())
+	client := &http.Client{Timeout: 30 * time.Minute}
+	if err = gdriveUpload(ctx, client, c, todayBackup(), time.Now()); err != nil {
+		return err
+	}
+	return gdriveImages(ctx, client, c, uploadsDir, todayBackup(), time.Now())
 }
 
 func gdriveUpload(ctx context.Context, client *http.Client, c gdriveConfig, path string, now time.Time) error {

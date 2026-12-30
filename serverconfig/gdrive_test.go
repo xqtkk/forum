@@ -116,6 +116,9 @@ func (f *fakeDrive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewDecoder(r.Body).Decode(&meta)
 		id := f.id()
 		f.files[id] = map[string]string{"name": meta["name"].(string), "mime": meta["mimeType"].(string)}
+		if parents, ok := meta["parents"].([]interface{}); ok {
+			f.files[id]["parent"] = parents[0].(string)
+		}
 		writeJSON(map[string]string{"id": id})
 	case r.Method == "POST" && r.URL.Path == "/upload/drive/v3/files":
 		var meta map[string]interface{}
@@ -132,6 +135,13 @@ func (f *fakeDrive) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		meta["data"] = string(body)
 		f.files[id] = meta
 		writeJSON(map[string]string{"id": id})
+	case r.Method == "GET" && r.URL.Query().Get("alt") == "media":
+		w.Write([]byte(f.files[strings.TrimPrefix(r.URL.Path, "/drive/v3/files/")]["data"]))
+	case r.Method == "PATCH" && strings.HasPrefix(r.URL.Path, "/drive/v3/files/"):
+		var meta map[string]string
+		json.NewDecoder(r.Body).Decode(&meta)
+		f.files[strings.TrimPrefix(r.URL.Path, "/drive/v3/files/")]["name"] = meta["name"]
+		writeJSON(map[string]string{})
 	case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/drive/v3/files/"):
 		delete(f.files, strings.TrimPrefix(r.URL.Path, "/drive/v3/files/"))
 		w.WriteHeader(204)
