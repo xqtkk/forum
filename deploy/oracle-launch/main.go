@@ -275,6 +275,9 @@ func run(cfgPath, sshPath, dir string) error {
 		s.image = images[0].ID
 		log.Printf("%s: image %s", s.Name, images[0].Name)
 	}
+	// skip remembers shape/AD pairs the tenancy is not allowed to use
+	// (LimitExceeded), so they stop costing requests.
+	skip := map[string]bool{}
 	for round := 1; ; round++ {
 		if id, err := existing(c); err != nil {
 			log.Printf("could not list instances: %v", err)
@@ -282,7 +285,12 @@ func run(cfgPath, sshPath, dir string) error {
 			return finish(c, id, dir)
 		}
 		for _, s := range shapes {
-			for _, ad := range ads {
+			for i := 0; i < len(ads); i++ {
+				ad := ads[i]
+				short := ad.Name[strings.LastIndex(ad.Name, "-")+1:]
+				if skip[s.Name+ad.Name] {
+					continue
+				}
 				body := map[string]interface{}{
 					"availabilityDomain": ad.Name, "compartmentId": c.Tenancy, "shape": s.Name, "displayName": "forum",
 					"sourceDetails":     map[string]string{"sourceType": "image", "imageId": s.image},
@@ -296,23 +304,28 @@ func run(cfgPath, sshPath, dir string) error {
 					ID string `json:"id"`
 				}
 				err := c.call("POST", c.iaas("/instances", nil), body, &inst)
-				short := ad.Name[strings.LastIndex(ad.Name, "-")+1:]
 				if err == nil {
 					log.Printf("round %d: CREATED %s in AD-%s", round, s.Name, short)
 					return finish(c, inst.ID, dir)
 				}
 				log.Printf("round %d: %s AD-%s: %v", round, s.Name, short, err)
 				var ae *apiError
-				if errors.As(err, &ae) && ae.Status == 429 {
-					time.Sleep(2 * time.Minute)
-				} else if errors.As(err, &ae) && (ae.Status == 401 || ae.Status == 404 && ae.Code == "NotAuthorizedOrNotFound") {
+				switch {
+				case errors.As(err, &ae) && ae.Status == 429:
+					// Too fast: wait, then try the same zone again.
+					time.Sleep(3 * time.Minute)
+					i--
+				case errors.As(err, &ae) && ae.Code == "LimitExceeded":
+					log.Printf("%s is not allowed in AD-%s for this account; skipping it from now on", s.Name, short)
+					skip[s.Name+ad.Name] = true
+				case errors.As(err, &ae) && (ae.Status == 401 || ae.Status == 404 && ae.Code == "NotAuthorizedOrNotFound"):
 					return err
-				} else {
-					time.Sleep(20 * time.Second)
+				default:
+					time.Sleep(30 * time.Second)
 				}
 			}
 		}
-		time.Sleep(60 * time.Second)
+		time.Sleep(90 * time.Second)
 	}
 }
 
