@@ -26,7 +26,7 @@ docker exec forum /app/forum-manage -create-admin
 
 ### Без Docker
 
-Нужны Go 1.23+ и компилятор C (для SQLite):
+Нужны Go 1.24+ и компилятор C (для SQLite):
 
 ```bash
 FORUM_HTTP=1 go run -tags sqlite_fts5 ./cmd    # http://localhost:4000

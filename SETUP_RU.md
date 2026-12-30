@@ -17,7 +17,7 @@ go build -o forum.exe ./cmd
 
 ## Windows
 
-Нужны Go 1.23.4 или новее и 64-битный GCC в PATH: SQLite-драйвер требует CGO.
+Нужны Go 1.24 или новее и 64-битный GCC в PATH: SQLite-драйвер требует CGO.
 
 В PowerShell из папки проекта:
 
