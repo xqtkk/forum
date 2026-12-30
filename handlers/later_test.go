@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
 	"forum/database"
 	"net/http/httptest"
@@ -71,7 +72,7 @@ func TestWeeklyDigestAndExport(t *testing.T) {
 	db.Exec("UPDATE users SET digest_weekly=1, email_verified=1, lang='ru' WHERE id=?", reader)
 	database.ToggleSubscription(db, reader, "user", writer)
 	db.Exec("INSERT INTO posts(title,content,author_id,status,created_at) VALUES('Fresh news','text',?,'published',datetime('now'))", writer)
-	if n, err := SendDueDigests(db, time.Now()); err != nil || n != 1 {
+	if n, err := SendDueDigests(context.Background(), db, time.Now()); err != nil || n != 1 {
 		t.Fatalf("digest sent %d: %v", n, err)
 	}
 	files, _ := filepath.Glob(filepath.Join(mailDir, "*.eml"))
@@ -82,7 +83,7 @@ func TestWeeklyDigestAndExport(t *testing.T) {
 	if !strings.Contains(string(mail), "Fresh news") || !strings.Contains(string(mail), "Subject: =?utf-8?b?") || !strings.Contains(string(mail), "Новые посты") {
 		t.Fatalf("digest mail:\n%s", mail)
 	}
-	if n, _ := SendDueDigests(db, time.Now()); n != 0 {
+	if n, _ := SendDueDigests(context.Background(), db, time.Now()); n != 0 {
 		t.Fatal("digest sent twice in a week")
 	}
 	// Export: everything about the member, nothing about others.

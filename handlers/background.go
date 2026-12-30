@@ -24,7 +24,7 @@ func RunBackground(ctx context.Context, db *sql.DB) {
 		}
 		if time.Since(lastDigest) >= time.Hour {
 			lastDigest = time.Now()
-			if n, err := SendDueDigests(db, time.Now()); err != nil {
+			if n, err := SendDueDigests(ctx, db, time.Now()); err != nil {
 				log.Printf("weekly digest: %v", err)
 			} else if n > 0 {
 				log.Printf("weekly digest: sent %d", n)
@@ -47,7 +47,7 @@ type digestRecipient struct {
 // SendDueDigests emails each member who asked for it, once a week, what
 // happened in the people, categories and discussions they follow. A week
 // with nothing for them sends nothing but still counts.
-func SendDueDigests(db *sql.DB, now time.Time) (int, error) {
+func SendDueDigests(ctx context.Context, db *sql.DB, now time.Time) (int, error) {
 	if !mailConfigured() {
 		return 0, nil
 	}
@@ -69,6 +69,9 @@ func SendDueDigests(db *sql.DB, now time.Time) (int, error) {
 	rows.Close()
 	sent := 0
 	for _, d := range due {
+		if ctx.Err() != nil {
+			return sent, nil // stopping: the rest go out after the restart
+		}
 		subject, body, err := digestFor(db, d, weekAgo)
 		if err != nil {
 			return sent, err

@@ -52,6 +52,24 @@ func EitherBlocked(db *sql.DB, a, b int) bool {
 	return n > 0
 }
 
+// blockersOf is the set of members who blocked this one.
+func blockersOf(tx *sql.Tx, blockedID int) (map[int]bool, error) {
+	rows, err := tx.Query("SELECT blocker_id FROM user_blocks WHERE blocked_id=?", blockedID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}
+
 // BlockedIDs is the set of members the viewer blocked.
 func BlockedIDs(db *sql.DB, viewerID int) (map[int]bool, error) {
 	ids := map[int]bool{}

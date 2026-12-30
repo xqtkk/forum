@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"database/sql"
 	"errors"
 	"forum/database"
 	"forum/handlers"
@@ -148,8 +149,6 @@ func run(ctx context.Context) error {
 	if err = serverconfig.DailyBackup(db); err != nil {
 		return err
 	}
-	go handlers.RunBackground(ctx, db)
-	go handlers.RunTelegram(ctx, db)
 	go func() {
 		if err := serverconfig.OffsiteBackup(ctx); err != nil {
 			log.Printf("off-site backup failed, retrying in an hour: %v", err)
@@ -167,9 +166,14 @@ func run(ctx context.Context) error {
 		}
 	}()
 	jobCtx, cancelJobs := context.WithCancel(ctx)
-	jobsDone := make(chan struct{})
-	go func() { defer close(jobsDone); serverconfig.Maintain(jobCtx, db) }()
-	defer func() { cancelJobs(); <-jobsDone }()
+	// The jobs finish what they are doing before the database closes: a digest
+	// that was mailed but not marked as sent would go out again.
+	var jobs sync.WaitGroup
+	for _, job := range []func(context.Context, *sql.DB){serverconfig.Maintain, handlers.RunBackground, handlers.RunTelegram} {
+		jobs.Add(1)
+		go func() { defer jobs.Done(); job(jobCtx, db) }()
+	}
+	defer func() { cancelJobs(); jobs.Wait() }()
 	select {
 	case err = <-errorsCh:
 		if !errors.Is(err, http.ErrServerClosed) {

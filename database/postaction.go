@@ -55,15 +55,16 @@ func ToggleDislike(db *sql.DB, postID, userID int) error {
 	return toggleReaction(db, "post", postID, userID, "dislike")
 }
 func AddComment(db *sql.DB, postID, userID int, content string) error {
-	return addComment(db, postID, userID, 0, content, "")
+	_, err := addComment(db, postID, userID, 0, content, "")
+	return err
 }
 
 // AddCommentWithSticker adds a comment or reply (parentID > 0) that may carry
 // a sticker; with a sticker the text may be empty. The caller checks that
-// the sticker exists.
-func AddCommentWithSticker(db *sql.DB, postID, userID, parentID int, content, sticker string) error {
+// the sticker exists. It returns the new comment's ID.
+func AddCommentWithSticker(db *sql.DB, postID, userID, parentID int, content, sticker string) (int, error) {
 	if parentID < 0 {
-		return fmt.Errorf("invalid parent comment")
+		return 0, fmt.Errorf("invalid parent comment")
 	}
 	return addComment(db, postID, userID, parentID, content, sticker)
 }
@@ -74,22 +75,23 @@ func AddReply(db *sql.DB, postID, userID, parentID int, content string) error {
 	if parentID < 1 {
 		return fmt.Errorf("invalid parent comment")
 	}
-	return addComment(db, postID, userID, parentID, content, "")
+	_, err := addComment(db, postID, userID, parentID, content, "")
+	return err
 }
 
-func addComment(db *sql.DB, postID, userID, parentID int, content, sticker string) error {
+func addComment(db *sql.DB, postID, userID, parentID int, content, sticker string) (int, error) {
 	content = strings.TrimSpace(content)
 	if n := len([]rune(content)); (n < 1 && sticker == "") || n > 5000 {
-		return fmt.Errorf("comment must contain 1–5,000 characters")
+		return 0, fmt.Errorf("comment must contain 1–5,000 characters")
 	}
 	tx, err := db.Begin()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 	var owner int
 	if err = tx.QueryRow("SELECT author_id FROM posts WHERE id=?", postID).Scan(&owner); err != nil {
-		return err
+		return 0, err
 	}
 	var parent interface{}
 	parentAuthor := 0
@@ -97,10 +99,10 @@ func addComment(db *sql.DB, postID, userID, parentID int, content, sticker strin
 		var parentPost int
 		var root sql.NullInt64
 		if err = tx.QueryRow("SELECT post_id,parent_id,user_id FROM comments WHERE id=?", parentID).Scan(&parentPost, &root, &parentAuthor); err != nil {
-			return fmt.Errorf("parent comment not found")
+			return 0, fmt.Errorf("parent comment not found")
 		}
 		if parentPost != postID {
-			return fmt.Errorf("parent comment belongs to another post")
+			return 0, fmt.Errorf("parent comment belongs to another post")
 		}
 		if root.Valid {
 			parent = root.Int64
@@ -114,11 +116,11 @@ func addComment(db *sql.DB, postID, userID, parentID int, content, sticker strin
 	}
 	result, err := tx.Exec("INSERT INTO comments(post_id,user_id,content,parent_id,reply_to_id,sticker) VALUES(?,?,?,?,?,?)", postID, userID, content, parent, replyTo, sticker)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	commentID, err := result.LastInsertId()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// Notifications and activity show text; a sticker alone shows as [sticker].
 	summary := content
@@ -130,25 +132,30 @@ func addComment(db *sql.DB, postID, userID, parentID int, content, sticker strin
 		activity = "You replied to a comment"
 	}
 	if _, err = tx.Exec("INSERT INTO activities(user_id,activity_type,post_id,comment_id,comment_content) VALUES(?,?,?,?,?)", userID, activity, postID, commentID, summary); err != nil {
-		return err
+		return 0, err
 	}
-	if parentAuthor != 0 && parentAuthor != userID {
+	// Nobody is told about comments of a member they blocked.
+	blockedBy, err := blockersOf(tx, userID)
+	if err != nil {
+		return 0, err
+	}
+	if parentAuthor != 0 && parentAuthor != userID && !blockedBy[parentAuthor] {
 		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a reply',?,?,?)", parentAuthor, postID, commentID, summary); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	if owner != userID && owner != parentAuthor {
+	if owner != userID && owner != parentAuthor && !blockedBy[owner] {
 		if _, err = tx.Exec("INSERT INTO notifications(user_id,notification_type,post_id,comment_id,comment_content) VALUES(?,'You received a comment',?,?,?)", owner, postID, commentID, summary); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if err = notifyMentions(tx, content, postID, commentID, userID, parentAuthor); err != nil {
-		return err
+		return 0, err
 	}
 	if err = NotifyFollowersOfComment(tx, postID, int(commentID), userID, []int{owner, parentAuthor}, summary); err != nil {
-		return err
+		return 0, err
 	}
-	return tx.Commit()
+	return int(commentID), tx.Commit()
 }
 
 // notifyMentions sends "You were mentioned" to every @user in content, except
@@ -182,7 +189,11 @@ func notifyMentionsExcept(tx *sql.Tx, content string, postID int, commentID int6
 	if err != nil {
 		return err
 	}
-	done := map[int]bool{author: true}
+	done, err := blockersOf(tx, author)
+	if err != nil {
+		return err
+	}
+	done[author] = true
 	for _, id := range skip {
 		done[id] = true
 	}
@@ -204,8 +215,12 @@ func notifyPostMentions(tx *sql.Tx, content string, postID int, author int, know
 	if err != nil {
 		return err
 	}
+	blockedBy, err := blockersOf(tx, author)
+	if err != nil {
+		return err
+	}
 	for _, id := range ids {
-		if id == author {
+		if id == author || blockedBy[id] {
 			continue
 		}
 		if err = notify(tx, id, "You were mentioned in a post", postID, snippet(content, 200)); err != nil {
