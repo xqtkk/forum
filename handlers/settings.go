@@ -287,16 +287,18 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	data["Notice"] = map[string]string{
-		"linked":        "Provider connected successfully.",
-		"verification":  "Verification email requested. Check your inbox.",
-		"password":      "Password updated.",
-		"email-sent":    "We sent a confirmation link to the new address. Your email changes when you open it.",
-		"2fa-off":       "Two-factor authentication is off. Signing in needs only your password again.",
-		"notifications": "Notification settings saved.",
-		"sessions":      "Done. That sign-in has ended.",
-		"alerts":        "Sign-in email setting saved.",
-		"telegram":      "Telegram settings saved.",
-		"tokens":        "The token was revoked.",
+		"linked":          "Provider connected successfully.",
+		"verification":    "Verification email requested. Check your inbox.",
+		"password":        "Password updated.",
+		"email-sent":      "We sent a confirmation link to the new address. Your email changes when you open it.",
+		"2fa-off":         "Two-factor authentication is off. Signing in needs only your password again.",
+		"notifications":   "Notification settings saved.",
+		"sessions":        "Done. That sign-in has ended.",
+		"alerts":          "Sign-in email setting saved.",
+		"telegram":        "Telegram settings saved.",
+		"tokens":          "The token was revoked.",
+		"passkey":         "Passkey added. Next time choose “Sign in with a passkey”.",
+		"passkey-removed": "Passkey removed.",
 	}[r.URL.Query().Get("notice")]
 	var twoFactor bool
 	var recoveryLeft int
@@ -333,6 +335,10 @@ func SettingsHandler(w http.ResponseWriter, r *http.Request) {
 	var alerts bool
 	_ = db.QueryRow("SELECT login_alerts FROM users WHERE id=?", v.ID).Scan(&alerts)
 	data["LoginAlerts"] = alerts
+	if data["Passkeys"], err = listPasskeys(db, v.ID); err != nil {
+		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
+		return
+	}
 	if data["APITokens"], err = listAPITokens(db, v.ID); err != nil {
 		ErrorHandler(w, "Unable to read account", http.StatusInternalServerError)
 		return

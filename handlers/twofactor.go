@@ -154,28 +154,35 @@ func verifySecondFactor(db *sql.DB, userID int, code string) (bool, error) {
 // beginSignIn finishes a sign-in whose first step passed: accounts with
 // two-factor authentication go to the code page, the rest are signed in.
 func beginSignIn(w http.ResponseWriter, r *http.Request, db *sql.DB, userID int) {
-	var enabled bool
-	if err := db.QueryRow("SELECT totp_enabled FROM users WHERE id=?", userID).Scan(&enabled); err != nil {
+	target, err := signInNextStep(w, r, db, userID)
+	if err != nil {
 		ErrorHandler(w, "Unable to sign in", http.StatusInternalServerError)
 		return
 	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// signInNextStep signs the user in, or for an account with two-factor
+// authentication starts the code step, and returns the page to go to.
+func signInNextStep(w http.ResponseWriter, r *http.Request, db *sql.DB, userID int) (string, error) {
+	var enabled bool
+	if err := db.QueryRow("SELECT totp_enabled FROM users WHERE id=?", userID).Scan(&enabled); err != nil {
+		return "", err
+	}
 	if !enabled {
 		if err := startSession(w, r, userID); err != nil {
-			ErrorHandler(w, "Unable to create session", http.StatusInternalServerError)
-			return
+			return "", err
 		}
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
+		return "/", nil
 	}
 	token := randomToken()
 	expires := time.Now().UTC().Add(challengeLifetime).Format("2006-01-02 15:04:05")
 	_, _ = db.Exec("DELETE FROM login_challenges WHERE expires_at<=CURRENT_TIMESTAMP OR user_id=?", userID)
 	if _, err := db.Exec("INSERT INTO login_challenges(token_hash,user_id,expires_at) VALUES(?,?,?)", tokenHash(token), userID, expires); err != nil {
-		ErrorHandler(w, "Unable to sign in", http.StatusInternalServerError)
-		return
+		return "", err
 	}
 	http.SetCookie(w, &http.Cookie{Name: challengeCookie, Value: token, Path: "/login/2fa", HttpOnly: true, Secure: secureRequest(r), SameSite: http.SameSiteLaxMode, MaxAge: int(challengeLifetime.Seconds())})
-	http.Redirect(w, r, "/login/2fa", http.StatusSeeOther)
+	return "/login/2fa", nil
 }
 
 // LoginTwoFactorHandler asks for the code after the password (or provider

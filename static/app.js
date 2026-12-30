@@ -415,3 +415,48 @@ document.querySelectorAll('pre.code-block').forEach(pre=>{
   window.getSelection()?.removeAllRanges();hide();
  });
 })();
+// Passkeys (WebAuthn). The server sends options with base64url strings;
+// the browser API wants bytes, and its answer goes back as base64url.
+(function(){
+ const supported=!!(window.PublicKeyCredential&&navigator.credentials);
+ const toBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};
+ const toText=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ const post=async(url,body)=>{const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},credentials:'same-origin',body:JSON.stringify(body||{})});let data={};try{data=await response.json();}catch{}if(!response.ok)throw new Error(data.error||tr('Something went wrong. Try again.','Что-то пошло не так. Попробуйте ещё раз.'));return data;};
+ const showError=(box,err)=>{if(!box)return;const cancelled=err&&(err.name==='NotAllowedError'||err.name==='AbortError');box.textContent=cancelled?tr('Cancelled, or the time ran out.','Отменено или время вышло.'):(err&&err.message)||String(err);box.hidden=false;};
+ // Sign in.
+ const loginBox=document.querySelector('[data-passkey-login-box]');
+ if(loginBox&&supported){
+  loginBox.hidden=false;
+  const button=loginBox.querySelector('[data-passkey-login]'),errorBox=loginBox.querySelector('[data-passkey-error]');
+  button.addEventListener('click',async()=>{
+   errorBox.hidden=true;button.disabled=true;
+   try{
+    const {publicKey}=await post('/passkeys/login/begin');
+    publicKey.challenge=toBytes(publicKey.challenge);
+    const cred=await navigator.credentials.get({publicKey});
+    const r=cred.response;
+    const done=await post('/passkeys/login/finish',{id:cred.id,clientDataJSON:toText(r.clientDataJSON),authenticatorData:toText(r.authenticatorData),signature:toText(r.signature),userHandle:r.userHandle?toText(r.userHandle):''});
+    window.location.href=done.redirect||'/';
+   }catch(err){showError(errorBox,err);}finally{button.disabled=false;}
+  });
+ }
+ // Add a passkey in Settings.
+ const form=document.querySelector('[data-passkey-register]');
+ if(form){
+  if(!supported){form.hidden=true;form.parentElement.querySelector('[data-passkey-unsupported]').hidden=false;return;}
+  const errorBox=form.querySelector('[data-passkey-error]');
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();errorBox.hidden=true;
+   const submit=form.querySelector('button[type=submit]');submit.disabled=true;
+   try{
+    const begin=await post('/passkeys/register/begin',{password:form.elements['password'].value});
+    const pk=begin.publicKey;
+    pk.challenge=toBytes(pk.challenge);pk.user.id=toBytes(pk.user.id);
+    pk.excludeCredentials=(pk.excludeCredentials||[]).map(c=>({...c,id:toBytes(c.id)}));
+    const cred=await navigator.credentials.create({publicKey:pk});
+    const done=await post('/passkeys/register/finish?token='+encodeURIComponent(begin.token),{id:cred.id,clientDataJSON:toText(cred.response.clientDataJSON),attestationObject:toText(cred.response.attestationObject),name:form.elements['name'].value});
+    window.location.href=done.redirect;
+   }catch(err){if(err&&err.name==='InvalidStateError')err=new Error(tr('This device already has a passkey for your account.','На этом устройстве уже есть passkey для вашего аккаунта.'));showError(errorBox,err);}finally{submit.disabled=false;}
+  });
+ }
+})();
