@@ -446,3 +446,16 @@ kbd{display:inline-block;min-width:22px;padding:2px 7px;border:1px solid var(--l
 .comment-form .editor-actions{align-items:center;justify-content:flex-end;margin-top:8px}.sticker-toggle{margin-right:auto}
 .sticker-admin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px;margin:10px 0 16px}.sticker-admin-grid figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);position:relative}.sticker-admin-grid img{width:72px;height:72px;object-fit:contain}.sticker-admin-grid figcaption{font-size:12px;color:var(--muted);text-align:center;word-break:break-word}.sticker-admin-grid form{position:absolute;top:4px;right:4px}.sticker-admin-grid form button{padding:0 7px;line-height:1.4}
 .sticker-pack-admin{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}.pack-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.pack-head form{margin-left:auto}
+/* Code: language label, copy button and colours */
+.code-block{position:relative}.code-block[data-lang]::before{content:attr(data-lang);position:absolute;top:6px;right:52px;font:600 11px/1 ui-monospace,Consolas,monospace;color:var(--muted);text-transform:lowercase}
+.code-copy{position:absolute;top:4px;right:4px;padding:2px 8px;font-size:11px;gap:4px;opacity:.75}.code-copy:hover,.code-copy:focus-visible{opacity:1}
+.tok-kw{color:#8a3ab9;font-weight:600}.tok-str{color:#1f7a3f}.tok-com{color:#8a948c;font-style:italic}.tok-num{color:#b45309}.tok-fn{color:#2563c9}
+[data-theme=dark] .tok-kw{color:#d6a4ff}[data-theme=dark] .tok-str{color:#8fdcaa}[data-theme=dark] .tok-com{color:#7d8a82}[data-theme=dark] .tok-num{color:#f5b971}[data-theme=dark] .tok-fn{color:#8ab8ff}
+/* Quotes */
+.text-quote{margin:6px 0;padding:6px 12px;border-left:3px solid var(--accent);background:var(--tint);border-radius:0 8px 8px 0;color:var(--muted);white-space:pre-wrap}
+.quote-button{position:absolute;z-index:30;padding:6px 12px;font-size:13px;box-shadow:0 6px 20px #25372e33;background:var(--accent);color:#fff;border-color:var(--accent)}
+/* A comment opened from a link glows for a moment. */
+@keyframes comment-flash{0%{background:#ffe9a8}100%{background:transparent}}
+.comment-item:target{animation:comment-flash 2.4s ease-out}
+@media(prefers-reduced-motion:reduce){.comment-item:target{animation:none}}
+[data-theme=dark] .comment-item:target{animation-name:comment-flash-dark}@keyframes comment-flash-dark{0%{background:#4a4320}100%{background:transparent}}

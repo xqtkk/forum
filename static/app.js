@@ -20,8 +20,22 @@ const notificationBadge=document.querySelector('[data-notification-count]');
 if(notificationBadge){
  const notificationLink=document.querySelector('[data-notification-link]');
  const messageLink=document.querySelector('[data-message-link]');
- const showMessages=count=>{document.querySelectorAll('[data-message-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(messageLink){messageLink.classList.toggle('has-unread',count>0);messageLink.setAttribute('aria-label',count?tr(`Messages, ${count} unread`,`Сообщения, непрочитанных: ${count}`):tr('Messages','Сообщения'));messageLink.title=count?tr(`${count} unread messages`,`Непрочитанных сообщений: ${count}`):tr('Messages','Сообщения');}};
- const show=count=>{document.querySelectorAll('[data-notification-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?tr(`Notifications, ${count} unread`,`Уведомления, непрочитанных: ${count}`):tr('Notifications','Уведомления'));notificationLink.title=count?tr(`${count} unread`,`Непрочитанных: ${count}`):tr('Notifications','Уведомления');}};
+ // The tab shows the unread total: "(3) Forum" and a dot on the icon.
+ let unreadN=0,unreadM=0,baseIcon=null;
+ const iconLink=document.querySelector('link[rel=icon]');const baseTitle=document.title.replace(/^\(\d+\+?\)\s*/,'');const iconHref=iconLink?.href;
+ const updateTab=()=>{
+  const total=unreadN+unreadM;
+  document.title=total?`(${total>99?'99+':total}) ${baseTitle}`:baseTitle;
+  if(!iconLink||!iconHref)return;
+  if(!total){iconLink.href=iconHref;return;}
+  const draw=()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.drawImage(baseIcon,0,0,64,64);
+   g.beginPath();g.arc(46,18,17,0,Math.PI*2);g.fillStyle='#d93a32';g.fill();g.lineWidth=4;g.strokeStyle='#fff';g.stroke();
+   g.fillStyle='#fff';g.font='bold 22px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(total>9?'9+':String(total),46,19);
+   try{iconLink.href=c.toDataURL('image/png');}catch{}};
+  if(baseIcon?.complete&&baseIcon.naturalWidth)draw();else{baseIcon=new Image();baseIcon.onload=draw;baseIcon.src=iconHref;}
+ };
+ const showMessages=count=>{unreadM=count;updateTab();document.querySelectorAll('[data-message-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(messageLink){messageLink.classList.toggle('has-unread',count>0);messageLink.setAttribute('aria-label',count?tr(`Messages, ${count} unread`,`Сообщения, непрочитанных: ${count}`):tr('Messages','Сообщения'));messageLink.title=count?tr(`${count} unread messages`,`Непрочитанных сообщений: ${count}`):tr('Messages','Сообщения');}};
+ const show=count=>{unreadN=count;updateTab();document.querySelectorAll('[data-notification-count]').forEach(badge=>{badge.hidden=count===0;badge.textContent=count>99?'99+':String(count);});if(notificationLink){notificationLink.classList.toggle('has-unread',count>0);notificationLink.setAttribute('aria-label',count?tr(`Notifications, ${count} unread`,`Уведомления, непрочитанных: ${count}`):tr('Notifications','Уведомления'));notificationLink.title=count?tr(`${count} unread`,`Непрочитанных: ${count}`):tr('Notifications','Уведомления');}};
  const refreshNotifications=async()=>{
   if(document.hidden)return;
   try{const response=await fetch('/notifications/count',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)return;const data=await response.json();show(Number(data.count)||0);showMessages(Number(data.messages)||0);}catch{}
@@ -175,7 +189,7 @@ document.querySelectorAll('textarea[data-preview]').forEach((field,index)=>{
  const tab=(label,active)=>{const b=document.createElement('button');b.type='button';b.className='editor-tab';b.textContent=label;b.setAttribute('role','tab');b.setAttribute('aria-selected',String(active));return b;};
  const write=tab(tr('Write','Текст'),true),preview=tab(tr('Preview','Предпросмотр'),false);
  preview.setAttribute('aria-controls',pane.id);
- const help=document.createElement('span');help.className='editor-help';help.textContent='**bold** *italic* `code` @name';
+ const help=document.createElement('span');help.className='editor-help';help.textContent=tr('**bold** *italic* `code` ```go … ``` > quote @name','**жирный** *курсив* `код` ```go … ``` > цитата @имя');
  bar.append(write,preview,help);field.before(bar);field.after(pane);
  const select=showPreview=>{write.setAttribute('aria-selected',String(!showPreview));preview.setAttribute('aria-selected',String(showPreview));field.hidden=showPreview;pane.hidden=!showPreview;};
  write.addEventListener('click',()=>{select(false);field.focus();});
@@ -354,5 +368,50 @@ document.querySelectorAll('time.local-time[datetime]').forEach(t=>{const d=new D
   if(event.key!=='Escape')return;
   const picker=event.target.closest?.('.sticker-picker');
   if(picker&&!picker.hidden){event.stopPropagation();const form=picker.closest('form');close(form);form.querySelector('[data-sticker-toggle]')?.focus();}
+ });
+})();
+// Code blocks get a copy button.
+document.querySelectorAll('pre.code-block').forEach(pre=>{
+ const button=document.createElement('button');button.type='button';button.className='code-copy';button.textContent=tr('Copy','Копировать');
+ button.addEventListener('click',async()=>{const text=pre.querySelector('code')?.innerText??pre.innerText;try{await navigator.clipboard.writeText(text);button.textContent=tr('Copied','Скопировано');}catch{button.textContent=tr('Select and copy','Выделите и скопируйте');}setTimeout(()=>{button.textContent=tr('Copy','Копировать');},1600);});
+ pre.append(button);
+});
+// Quote: select text in the post or a comment, press "Quote", and it goes
+// into the reply box as "> …" lines.
+(function(){
+ const main=document.getElementById('comment-content');
+ if(!main)return;
+ const button=document.createElement('button');button.type='button';button.className='quote-button';button.hidden=true;button.textContent=tr('Quote','Цитировать');
+ document.body.append(button);
+ let picked=null;
+ const hide=()=>{button.hidden=true;picked=null;};
+ const check=()=>{
+  const sel=window.getSelection();
+  if(!sel||sel.isCollapsed||!sel.rangeCount){hide();return;}
+  const range=sel.getRangeAt(0);
+  const node=range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentElement;
+  const box=node?.closest('.post-content,.comment-content');
+  const text=sel.toString().trim();
+  if(!box||!text){hide();return;}
+  picked={text,comment:box.closest('.comment-item')};
+  const rect=range.getBoundingClientRect();
+  button.style.top=`${window.scrollY+rect.top-44}px`;button.style.left=`${Math.max(8,window.scrollX+rect.left+rect.width/2-45)}px`;button.hidden=false;
+ };
+ document.addEventListener('mouseup',()=>setTimeout(check,0));
+ document.addEventListener('keyup',event=>{if(event.shiftKey||event.key==='Shift')check();});
+ document.addEventListener('selectionchange',()=>{if(window.getSelection()?.isCollapsed)setTimeout(()=>{if(window.getSelection()?.isCollapsed)hide();},150);});
+ button.addEventListener('mousedown',event=>event.preventDefault());
+ button.addEventListener('click',()=>{
+  if(!picked)return;
+  let field=main;
+  // A quote from a comment goes into that comment's reply box when there is one.
+  const editor=picked.comment?.querySelector('details.reply-editor');
+  if(editor){editor.open=true;field=editor.querySelector('textarea')||main;}
+  const quoted=picked.text.split(/\r?\n/).map(line=>'> '+line).join('\n')+'\n\n';
+  field.value=(field.value&&!field.value.endsWith('\n')?field.value+'\n':field.value)+quoted;
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  field.focus();field.setSelectionRange(field.value.length,field.value.length);
+  field.scrollIntoView({block:'center',behavior:'smooth'});
+  window.getSelection()?.removeAllRanges();hide();
  });
 })();
