@@ -39,7 +39,7 @@
 @media(max-width:680px){:root{--shadow:4px 4px 0 var(--edge);--shadow-s:3px 3px 0 var(--edge)}}
 
 /* ---------- Base ---------- */
-html{scrollbar-gutter:stable}
+html{overflow-y:scroll}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.6}
 ::selection{background:var(--brand);color:var(--on-brand)}
@@ -879,3 +879,6 @@ html[lang=ru] .notification-item.unread .notification-type::after{content:"НО�
 .page-heading h1{font-size:30px;margin:0}
 .ban-form{display:inline-flex;align-items:center;gap:8px}
 .ban-form select{width:auto}
+.session-item form{flex:none}
+.session-item .button{white-space:nowrap}
+.digest-row{margin:12px 0}
