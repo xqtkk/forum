@@ -4,14 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{t "Create Post"}}</title>
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=11"><script src="/static/theme.js?v=11"></script><script src="/static/app.js?v=11" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#ffc917"><link rel="stylesheet" href="/static/app.css?v=12"><script src="/static/theme.js?v=12"></script><script src="/static/app.js?v=12" defer></script></head>
 <body class="page-create-post">
     {{template "site-header" .}}
     <main>
         <section class="content">
             <h1 class="page-title">{{t "Create a New Post"}}</h1>
             {{if .Check}}
-            <p id="check" style="color: red;">{{t .Check}}</p>
+            {{if .Check}}<p id="check" class="form-error" role="alert">{{t .Check}}</p>{{end}}
             {{end}}
             <form action="/create-post" method="POST" class="create-post-form" enctype="multipart/form-data">
                 <label for="title" class="form-label">{{t "Post Title:"}}</label>

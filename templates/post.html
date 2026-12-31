@@ -8,7 +8,7 @@
     <meta property="og:type" content="article"><meta property="og:site_name" content="Forum">
     <meta property="og:title" content="{{.Post.Title}}"><meta property="og:description" content="{{.Excerpt}}">
     <meta property="og:url" content="{{.BaseURL}}/post?id={{.Post.ID}}">{{if .Post.ImagePath}}<meta property="og:image" content="{{.BaseURL}}/{{.Post.ImagePath}}"><meta name="twitter:card" content="summary_large_image">{{else}}<meta name="twitter:card" content="summary">{{end}}
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#315e46"><link rel="stylesheet" href="/static/app.css?v=11"><script src="/static/theme.js?v=11"></script><script src="/static/app.js?v=11" defer></script></head>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png"><meta name="theme-color" content="#ffc917"><link rel="stylesheet" href="/static/app.css?v=12"><script src="/static/theme.js?v=12"></script><script src="/static/app.js?v=12" defer></script></head>
 <body class="page-post">
     {{template "site-header" .}}
     <main>
@@ -16,6 +16,7 @@
             {{if .Post.Scheduled}}<div class="pending-banner scheduled-banner" role="status"><span><strong>{{t "Scheduled."}}</strong> {{t "It will be published"}} <time class="local-time" datetime="{{.Post.PublishAt}}">{{until .Post.PublishAt}}</time>. {{t "Until then only you and the moderators can see it."}}</span></div>
             {{else if .Post.Pending}}<div class="pending-banner" role="status"><span><strong>{{t "Awaiting moderator approval."}}</strong> {{t "Only you and the moderators can see this post until it is approved."}}</span>{{if .Moder}}<div class="pending-actions"><form method="post" action="/moderation?action=approve&id={{.Post.ID}}&from=post"><button type="submit" class="primary small">{{t "Approve"}}</button></form><form method="post" action="/moderation?action=reject&id={{.Post.ID}}" data-confirm="{{t "Reject and delete this post? The author will be notified."}}"><button type="submit" class="delete-button small">{{t "Reject"}}</button></form></div>{{end}}</div>{{end}}
             {{if or .Post.Pinned .Post.Locked}}<p class="post-flags">{{if .Post.Pinned}}<span class="flag-badge"><span class="icon icon-pin" aria-hidden="true"></span>{{t "Pinned"}}</span>{{end}}{{if .Post.Locked}}<span class="flag-badge flag-locked"><span class="icon icon-lock" aria-hidden="true"></span>{{t "Closed to new comments"}}</span>{{end}}</p>{{end}}
+            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a><a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{template "rolebadge" .Post.AuthorRole}}{{template "reputation" .Post.AuthorReputation}}<span class="meta-sep">·</span>{{when .Post.CreatedAt}}{{if .Post.Views}}<span class="meta-sep">·</span><span class="views-count" title="{{t "Views"}}"><span class="icon icon-eye" aria-hidden="true"></span> {{tn .Post.Views "view"}}</span>{{end}}{{if .Post.Edited}}{{if .Post.Revisions}}<a class="edited-mark" href="/post-history?id={{.Post.ID}}" title="{{t "See earlier versions"}}"><span class="icon icon-history" aria-hidden="true"></span>{{t "edited · history"}}</a>{{else}}<span class="edited-mark" title="{{t "This post was edited"}}">{{t "edited"}}</span>{{end}}{{end}}{{if .Post.Category}}<span class="post-category category-tag">{{.Post.Category}}</span>{{end}}</p>
             <h1 class="post-title">{{.Post.Title}}</h1>
             <div class="post-content">{{.Post.ContentHTML}}</div>
             {{with .Post.Poll}}<section class="poll" aria-label="{{t "Poll"}}">
@@ -32,8 +33,6 @@
             {{else if .Post.ImagePath}}
             <img src="/{{.Post.ImagePath}}" alt="{{t "Post Image"}}" class="post-image">
             {{end}}      
-            <p class="post-meta">{{t "Category:"}} <span class="post-category">{{.Post.Category}}</span></p>
-            <p class="post-meta author-line"><a class="mini-avatar" href="/profile?id={{.Post.AuthorID}}" aria-hidden="true" tabindex="-1">{{if .Post.AuthorAvatar}}<img src="/{{.Post.AuthorAvatar}}" alt="">{{else}}{{.Post.AuthorInitial}}{{end}}</a>{{t "Posted by:"}} <a href="/profile?id={{.Post.AuthorID}}" class="post-author">{{.Post.Author}}</a>{{template "rolebadge" .Post.AuthorRole}}{{template "reputation" .Post.AuthorReputation}}<span class="meta-sep">·</span>{{when .Post.CreatedAt}}{{if .Post.Views}}<span class="meta-sep">·</span><span class="views-count" title="{{t "Views"}}"><span class="icon icon-eye" aria-hidden="true"></span> {{tn .Post.Views "view"}}</span>{{end}}{{if .Post.Edited}}{{if .Post.Revisions}}<a class="edited-mark" href="/post-history?id={{.Post.ID}}" title="{{t "See earlier versions"}}"><span class="icon icon-history" aria-hidden="true"></span>{{t "edited · history"}}</a>{{else}}<span class="edited-mark" title="{{t "This post was edited"}}">{{t "edited"}}</span>{{end}}{{end}}</p>
             {{if .LoggedIn}}
             <div class="post-actions">
                 <div class="actions-left" data-reactions>
@@ -119,7 +118,7 @@
 
 {{define "reputation"}}{{if .}}<span class="reputation{{if lt . 0}} reputation-negative{{end}}" title="{{t "Reputation: likes minus dislikes on all their posts and comments"}}"><span class="icon icon-star" aria-hidden="true"></span>{{.}}</span>{{end}}{{end}}
 {{define "comment"}}{{$c := .C}}{{$root := .Root}}
-<li class="comment-item{{if .IsReply}} comment-reply{{end}}{{if eq $c.ID $root.Post.SolvedCommentID}} comment-answer{{end}}{{if $c.New}} comment-new{{end}}" id="comment-{{$c.ID}}">
+<li class="comment-item{{if .IsReply}} comment-reply{{end}}{{if eq $c.ID $root.Post.SolvedCommentID}} comment-answer{{end}}{{if $c.New}} comment-new{{end}}" id="comment-{{$c.ID}}"><div class="comment-box">
     <p class="comment-author author-line"><a class="mini-avatar" href="/profile?id={{$c.UserID}}" aria-hidden="true" tabindex="-1">{{if $c.AuthorAvatar}}<img src="/{{$c.AuthorAvatar}}" alt="" loading="lazy">{{else}}{{$c.AuthorInitial}}{{end}}</a><a href="/profile?id={{$c.UserID}}">{{ $c.Author }}</a>{{template "rolebadge" $c.AuthorRole}}{{template "reputation" $c.AuthorReputation}}{{if eq $c.ID $root.Post.SolvedCommentID}}<span class="answer-badge"><span class="icon icon-check" aria-hidden="true"></span>{{t "Answer"}}</span>{{end}}{{if $c.New}}<span class="new-pill comment-new-badge">{{t "new"}}</span>{{end}}{{if eq $c.UserID $root.Post.AuthorID}}<span class="badge badge-author" title="{{t "Wrote this post"}}">{{t "Author"}}</span>{{end}}<span class="meta-sep">·</span>{{when $c.CreatedAt}}{{if $c.Edited}}<span class="edited-mark" title="{{t "This comment was edited"}}">{{t "edited"}}</span>{{end}}</p>
     {{if $c.QuoteID}}<a class="reply-quote" href="#comment-{{$c.QuoteID}}"><span class="icon icon-reply" aria-hidden="true"></span><span class="reply-quote-author">{{$c.QuoteAuthor}}</span><span class="reply-quote-text">{{$c.QuoteText}}</span></a>{{end}}
     {{if $c.Hidden}}<details class="hidden-comment"><summary>{{t "Hidden: you blocked this member. Show anyway"}}</summary>{{template "comment-body" $c}}</details>{{else}}{{template "comment-body" $c}}{{end}}
@@ -163,6 +162,7 @@
     {{else}}
     <p class="reaction-counts"><button type="button" class="icon-button copy-link" data-copy-link="/post?id={{$root.Post.ID}}&comment={{$c.ID}}#comment-{{$c.ID}}" aria-label="{{t "Copy link to this comment"}}" title="{{t "Copy link"}}"><span class="icon icon-copy" aria-hidden="true"></span></button><span title="{{t "Likes"}}"><span class="icon icon-like" aria-hidden="true"></span>{{ $c.LikeCount }}</span><span title="{{t "Dislikes"}}"><span class="icon icon-dislike" aria-hidden="true"></span>{{ $c.DislikeCount }}</span></p>
     {{end}}
+    </div>
     {{if $c.Replies}}
     <ul class="comment-replies">
         {{range $c.Replies}}{{template "comment" (dict "C" . "Root" $root "IsReply" true)}}{{end}}

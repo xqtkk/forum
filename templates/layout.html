@@ -1,24 +1,30 @@
 {{define "site-header"}}<header class="site-header">
- <a class="brand" href="/" aria-label="{{t "Forum home"}}"><span class="brand-mark">f.</span> forum<span class="brand-dot">/</span></a>
+ <a class="brand" href="/" aria-label="{{t "Forum home"}}">{{template "logo"}}forum</a>
  <nav class="site-nav" aria-label="{{t "Main navigation"}}">
  <a href="/">{{t "Discover"}}</a>
  {{if .Username}}<a href="/my-posts">{{t "My posts"}}</a><a href="/liked-posts">{{t "Liked"}}</a><a href="/bookmarks">{{t "Bookmarks"}}</a>
  {{if or .Moder .Moders .Admin}}{{else}}{{if and .Stat (not .Banned)}}<a href="/gomoder">{{t "Become a moderator"}}</a>{{end}}{{end}}
  {{if or .Moder .Moders .Admin}}<a href="/moderation">{{t "Moderation"}}</a>{{end}}
  {{if .Admin}}<details class="nav-more"><summary>{{t "Admin panel"}}</summary><div class="nav-more-menu"><a href="/reports">{{t "Reports"}}</a><a href="/requests">{{t "Requests"}}</a><a href="/categories">{{t "Categories"}}</a><a href="/users">{{t "Users"}}</a><a href="/banned-words">{{t "Banned words"}}</a><a href="/stickers">{{t "Stickers"}}</a><a href="/audit">{{t "Log"}}</a><a href="/stats">{{t "Stats"}}</a></div></details>{{end}}
- </nav><div class="header-actions">
- <a class="lang-switch" href="/lang?set={{if eq lang "ru"}}en{{else}}ru{{end}}" hreflang="{{if eq lang "ru"}}en{{else}}ru{{end}}" title="{{if eq lang "ru"}}Switch to English{{else}}Переключить на русский{{end}}">{{if eq lang "ru"}}EN{{else}}RU{{end}}</a><button type="button" class="theme-toggle" data-theme-toggle aria-label="{{t "Switch theme"}}"><span class="icon icon-moon theme-icon-dark" aria-hidden="true"></span><span class="icon icon-sun theme-icon-light" aria-hidden="true"></span></button>
- {{if not .Banned}}<a href="/create-post" class="button primary small">{{t "+ New post"}}</a>{{end}}
+ </nav><div class="header-actions signed-in">
+ {{template "header-tools"}}
+ {{if not .Banned}}<a href="/create-post" class="button primary small new-post">{{t "+ New post"}}</a>{{end}}
  <a href="/messages" class="bell-button mail-button" data-message-link aria-label="{{t "Messages"}}"><span class="icon icon-mail" aria-hidden="true"></span><span class="notification-badge" data-message-count hidden></span></a>
  <a href="/notifications" class="bell-button" data-notification-link aria-label="{{t "Notifications"}}"><span class="icon icon-bell" aria-hidden="true"></span><span class="notification-badge" data-notification-count hidden></span></a>
  <details class="account-menu"><summary aria-label="{{t "Account menu"}}">{{if .Avatar}}<img class="account-avatar" src="/{{.Avatar}}" alt="">{{else}}{{.Username}}{{end}}</summary><div class="account-dropdown">
  <a href="/profile">{{t "My profile"}}</a><a href="/activity-page">{{t "My activity"}}</a><a href="/settings">{{t "Settings"}}</a>
+ <div class="menu-tools">{{template "header-tools"}}</div>
  <form action="/logout" method="post"><button class="text-button" type="submit">{{t "Sign out"}}</button></form></div></details>
- {{else}}</nav><div class="header-actions"><a class="lang-switch" href="/lang?set={{if eq lang "ru"}}en{{else}}ru{{end}}" hreflang="{{if eq lang "ru"}}en{{else}}ru{{end}}" title="{{if eq lang "ru"}}Switch to English{{else}}Переключить на русский{{end}}">{{if eq lang "ru"}}EN{{else}}RU{{end}}</a><button type="button" class="theme-toggle" data-theme-toggle aria-label="{{t "Switch theme"}}"><span class="icon icon-moon theme-icon-dark" aria-hidden="true"></span><span class="icon icon-sun theme-icon-light" aria-hidden="true"></span></button><a href="/login" class="button quiet small">{{t "Sign in"}}</a><a href="/register" class="button primary small">{{t "Join the community"}}</a>{{end}}
+ {{else}}</nav><div class="header-actions">{{template "header-tools"}}<a href="/login" class="button quiet small">{{t "Sign in"}}</a><a href="/register" class="button primary small guest-join">{{t "Join the community"}}</a>{{end}}
  </div></header>{{if .Banned}}<div class="suspended-banner" role="status"><strong>{{t "Your account is suspended"}}</strong> {{t "until"}} {{until .BannedUntil}}{{t ". You can read the forum, but you cannot post, comment, react or ask for a role."}}</div>{{end}}{{end}}
-{{define "auth-header"}}<header class="site-header"><a class="brand" href="/" aria-label="{{t "Forum home"}}"><span class="brand-mark">f.</span> forum<span class="brand-dot">/</span></a><span class="auth-header-actions"><a class="lang-switch" href="/lang?set={{if eq lang "ru"}}en{{else}}ru{{end}}" hreflang="{{if eq lang "ru"}}en{{else}}ru{{end}}" title="{{if eq lang "ru"}}Switch to English{{else}}Переключить на русский{{end}}">{{if eq lang "ru"}}EN{{else}}RU{{end}}</a><button type="button" class="theme-toggle" data-theme-toggle aria-label="{{t "Switch theme"}}"><span class="icon icon-moon theme-icon-dark" aria-hidden="true"></span><span class="icon icon-sun theme-icon-light" aria-hidden="true"></span></button><a class="back-link" href="/">{{t "← Back to discussions"}}</a></span></header>{{end}}
-{{define "site-footer"}}<footer class="site-footer"><a href="/">forum /</a><span>{{t "A place for good conversations."}}</span></footer>{{end}}
+{{define "auth-header"}}<header class="site-header"><a class="brand" href="/" aria-label="{{t "Forum home"}}">{{template "logo"}}forum</a><span class="auth-header-actions">{{template "header-tools"}}<a class="back-link" href="/">{{t "← Back to discussions"}}</a></span></header>{{end}}
+{{define "site-footer"}}<footer class="site-footer"><a href="/">forum</a><span>{{t "A place for good conversations."}}</span></footer>{{end}}
 
 {{define "pagination"}}{{if or .PreviousURL .NextURL}}<nav class="pagination" aria-label="{{t "Pagination"}}">{{if .PreviousURL}}<a class="button quiet small" href="{{.PreviousURL}}">{{t "← Previous"}}</a>{{end}}<span>{{t "Page"}} {{.Page}} {{t "of"}} {{.TotalPages}}</span>{{if .NextURL}}<a class="button quiet small" href="{{.NextURL}}">{{t "Next →"}}</a>{{end}}</nav>{{end}}{{end}}
 
 {{define "search-tabs"}}<nav class="search-tabs" aria-label="{{t "Search in"}}">{{range .}}<a href="{{.URL}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{t .Label}}</a>{{end}}</nav>{{end}}
+
+
+{{define "logo"}}<svg class="brand-mark" viewBox="0 0 36 36" fill="none" stroke-linecap="round" aria-hidden="true"><path stroke="currentColor" stroke-width="5" d="M12 5v26M24 5v26"/><path class="cut" stroke-linecap="butt" stroke-width="9" d="M7.5 24h9M19.5 12h9"/><path stroke="currentColor" stroke-width="5" d="M5 12h26M5 24h26"/><path class="cut" stroke-linecap="butt" stroke-width="9" d="M12 7.5v9M24 19.5v9"/><path stroke="currentColor" stroke-width="5" d="M12 5v14M24 17v14"/></svg>{{end}}
+
+{{define "header-tools"}}<a class="lang-switch" href="/lang?set={{if eq lang "ru"}}en{{else}}ru{{end}}" hreflang="{{if eq lang "ru"}}en{{else}}ru{{end}}" title="{{if eq lang "ru"}}Switch to English{{else}}Переключить на русский{{end}}">{{if eq lang "ru"}}EN{{else}}RU{{end}}</a><button type="button" class="theme-toggle" data-theme-toggle aria-label="{{t "Switch theme"}}"><span class="icon icon-moon theme-icon-dark" aria-hidden="true"></span><span class="icon icon-sun theme-icon-light" aria-hidden="true"></span></button>{{end}}
