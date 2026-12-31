@@ -2,9 +2,9 @@
 // when there is no connection. Pages are always fetched from the network
 // (they are personal and change often); only the shared design files and
 // uploaded images are kept for offline use.
-const CACHE = 'forum-v12';
+const CACHE = 'forum-v13';
 const OFFLINE = '/static/offline.html';
-const PRECACHE = [OFFLINE, '/static/app.css?v=12', '/static/theme.js?v=12', '/static/app.js?v=12', '/static/favicon.svg', '/static/icon-192.png'];
+const PRECACHE = [OFFLINE, '/static/app.css?v=12', '/static/theme.js?v=12', '/static/app.js?v=12', '/static/favicon.svg?v=12', '/static/icon-192.png?v=12'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));

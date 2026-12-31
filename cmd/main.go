@@ -97,7 +97,7 @@ func newMux() *http.ServeMux {
 		http.ServeFile(w, r, filepath.Join("static", "sw.js"))
 	})
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/static/favicon.svg", http.StatusMovedPermanently)
+		http.Redirect(w, r, "/static/favicon.svg?v=12", http.StatusMovedPermanently)
 	})
 	routes := map[string]http.HandlerFunc{
 		"/": handlers.HomeHandler, "/register": handlers.RegisterHandler, "/login": handlers.LoginHandler, "/logout": handlers.LogoutHandler,
