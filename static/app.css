@@ -882,3 +882,13 @@ html[lang=ru] .notification-item.unread .notification-type::after{content:"НО�
 .session-item form{flex:none}
 .session-item .button{white-space:nowrap}
 .digest-row{margin:12px 0}
+/* The search box inside a card: one frame, not two. */
+.feed-search input:not([type=hidden]){border:0!important;background:transparent!important;box-shadow:none;outline:none;padding:6px 4px!important}
+.category-actions{flex-wrap:nowrap}
+.category-actions form .icon-button{min-width:0}
+@media(max-width:680px){
+ .category-actions form:last-child{flex:none}
+ .message-form{flex-direction:column;align-items:stretch}
+ .message-form button{align-self:flex-end}
+ .feed-heading .sort-tabs{gap:14px;white-space:nowrap;overflow-x:auto}
+}
