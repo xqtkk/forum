@@ -5,9 +5,13 @@ import (
 	"forum/database"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
+
+// visibleCategories is how many categories the feed lists before "More".
+const visibleCategories = 8
 
 // HomeHandler обрабатывает запросы на главную страницу
 func HomeHandler(w http.ResponseWriter, r *http.Request) {
@@ -116,10 +120,25 @@ func HomeHandler(w http.ResponseWriter, r *http.Request) {
 		ID         int
 		Label, URL string
 		Active     bool
+		Count      int
+	}
+	counts, err := database.CategoryCounts(db, v.ID)
+	if err != nil {
+		ErrorHandler(w, "Error fetching categories", http.StatusInternalServerError)
+		return
 	}
 	var categoryLinks []navLink
 	for _, c := range categories {
-		categoryLinks = append(categoryLinks, navLink{ID: c.ID, Label: c.Name, URL: link(c.ID, sort), Active: selectedCategory == c.ID})
+		categoryLinks = append(categoryLinks, navLink{ID: c.ID, Label: c.Name, URL: link(c.ID, sort), Active: selectedCategory == c.ID, Count: counts[c.ID]})
+	}
+	// The busiest categories stay in sight, the rest fold under "More". One
+	// or two extra links are not worth folding.
+	slices.SortStableFunc(categoryLinks, func(a, b navLink) int { return b.Count - a.Count })
+	if len(categoryLinks) > visibleCategories+2 {
+		more := categoryLinks[visibleCategories:]
+		categoryLinks = categoryLinks[:visibleCategories]
+		data["MoreCategories"] = more
+		data["MoreCategoriesOpen"] = slices.ContainsFunc(more, func(l navLink) bool { return l.Active })
 	}
 	data["CategoryLinks"] = categoryLinks
 	data["AllURL"] = link(0, sort)

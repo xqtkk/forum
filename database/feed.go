@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"strings"
+	"time"
 )
 
 // Feed sort orders.
@@ -12,6 +13,9 @@ const (
 	SortDiscussed = "discussed"
 	SortRelevant  = "relevant" // best full-text match first; only while searching
 )
+
+// HotComments is how many comments in the last 24 hours make a post hot.
+const HotComments = 10
 
 // FeedQuery selects published posts for the feed.
 type FeedQuery struct {
@@ -86,9 +90,10 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 		p.solved_comment_id IS NOT NULL, p.views,
 		COALESCE((SELECT COUNT(*) FROM comments cm JOIN post_visits pv ON pv.post_id=cm.post_id AND pv.user_id=?
 			WHERE cm.post_id=p.id AND cm.user_id<>? AND cm.created_at>pv.seen_at),0),
-		(?<>'' AND p.author_id<>? AND p.created_at>?)
+		(?<>'' AND p.author_id<>? AND p.created_at>?),
+		(SELECT COUNT(*) FROM comments cm WHERE cm.post_id=p.id AND cm.created_at>=?)>=?
 		FROM posts p LEFT JOIN users u ON p.author_id=u.id` + where
-	args = append([]interface{}{q.ViewerID, q.ViewerID, q.NewSince, q.ViewerID, q.NewSince}, args...)
+	args = append([]interface{}{q.ViewerID, q.ViewerID, q.NewSince, q.ViewerID, q.NewSince, time.Now().UTC().Add(-24 * time.Hour).Format(sqlTime), HotComments}, args...)
 	// Pinned discussions stay on top in every order.
 	match := q.match()
 	switch NormalizeSort(q.Sort) {
@@ -120,7 +125,7 @@ func GetFeed(db *sql.DB, q FeedQuery) ([]Post, error) {
 	var posts []Post
 	for rows.Next() {
 		var p Post
-		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole, &p.Pinned, &p.Locked, &p.ThumbPath, &p.HasPoll, &p.Solved, &p.Views, &p.NewComments, &p.IsNew); err != nil {
+		if err = rows.Scan(&p.ID, &p.Title, &p.Content, &p.Category, &p.Author, &p.LikeCount, &p.DislikeCount, &p.AuthorID, &p.ImagePath, &p.AuthorAvatar, &p.CommentCount, &p.Edited, &p.Status, &p.CreatedAt, &p.AuthorRole, &p.Pinned, &p.Locked, &p.ThumbPath, &p.HasPoll, &p.Solved, &p.Views, &p.NewComments, &p.IsNew, &p.Hot); err != nil {
 			return nil, err
 		}
 		posts = append(posts, p)
@@ -134,6 +139,28 @@ func CountFeed(db *sql.DB, q FeedQuery) (int, error) {
 	var n int
 	err := db.QueryRow("SELECT COUNT(*) FROM posts p"+where, args...).Scan(&n)
 	return n, err
+}
+
+// CategoryCounts returns how many published posts each category has, as the
+// feed of that category would show them to the viewer.
+func CategoryCounts(db *sql.DB, viewerID int) (map[int]int, error) {
+	rows, err := db.Query(`SELECT category_id, COUNT(*) FROM (
+		SELECT pc.category_id, p.id, p.status, p.author_id FROM post_categories pc JOIN posts p ON p.id=pc.post_id
+		UNION SELECT p.category_id, p.id, p.status, p.author_id FROM posts p WHERE NOT EXISTS(SELECT 1 FROM post_categories pc WHERE pc.post_id=p.id)
+	) WHERE status='published' AND category_id IS NOT NULL AND author_id NOT IN (SELECT blocked_id FROM user_blocks WHERE blocker_id=?) GROUP BY category_id`, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[int]int{}
+	for rows.Next() {
+		var id, n int
+		if err = rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		counts[id] = n
+	}
+	return counts, rows.Err()
 }
 
 func GetPosts(db *sql.DB, categoryID *int) ([]Post, error) {

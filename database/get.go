@@ -65,8 +65,10 @@ type Post struct {
 	PublishAt string
 	// NewComments counts comments since the viewer last opened the post;
 	// IsNew marks a post published since the viewer's previous feed visit.
-	NewComments  int
-	IsNew        bool
+	NewComments int
+	IsNew       bool
+	// Hot marks a post with many comments in the last 24 hours.
+	Hot          bool
 	Solved       bool
 	Reaction     string
 	Comments     []Comment // Добавляем список комментариев
